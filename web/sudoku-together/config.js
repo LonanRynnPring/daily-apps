@@ -1,15 +1,11 @@
-// Firebase settings for Sudoku Together.
-// Firebase console -> Project settings (gear icon) -> General -> Your apps -> Web app -> "SDK setup and configuration" -> Config.
+// Firebase settings for Sudoku Together (project: shared-sudoku).
 // These values are not secret: Firebase web settings are meant to be public. The database rules protect the data.
-// While this is null the page still works, but only on one device.
-window.SUDOKU_FIREBASE = null;
-
-/* It should end up looking like this:
 window.SUDOKU_FIREBASE = {
-  apiKey: "AIza...",
-  authDomain: "your-project.firebaseapp.com",
-  databaseURL: "https://your-project-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "your-project",
-  appId: "1:1234567890:web:abc123"
+  apiKey: "AIzaSyDfmBCYcDN-_Oc3viqu1orltws9iRQwrXs",
+  authDomain: "shared-sudoku.firebaseapp.com",
+  databaseURL: "https://shared-sudoku-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "shared-sudoku",
+  storageBucket: "shared-sudoku.firebasestorage.app",
+  messagingSenderId: "1078856609557",
+  appId: "1:1078856609557:web:837d6618ca53b7de80c31c"
 };
-*/
