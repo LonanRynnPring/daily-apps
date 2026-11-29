@@ -93,6 +93,18 @@ footer a { color: inherit; }
           <a class="btn" href="web/sudoku-together/">Open Sudoku Together</a>
         </div>
       </article>
+      <article class="app">
+        <div class="top">
+          <div>
+            <div class="tag">Web game · no install</div>
+            <p class="name">Bridge Blitz</p>
+            <p class="sum">Steer a growing squad down a bridge. Shoot gates to raise their numbers, run through the better one, blast barriers and waves of enemies, then take down the boss. Coins buy fire rate, damage and coin upgrades.</p>
+          </div>
+        </div>
+        <div class="acts">
+          <a class="btn" href="web/bridge-blitz/">Play Bridge Blitz</a>
+        </div>
+      </article>
     </div>
   </section>
 
@@ -245,7 +257,7 @@ footer a { color: inherit; }
     apps.sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0));
     $("stats").textContent = "";
     const days = new Set(apps.map((a) => a.date)).size;
-    [[apps.length + " Android apps"], [days + " days"], ["1 web app"]].forEach(([t]) => {
+    [[apps.length + " Android apps"], [days + " days"], ["2 web apps"]].forEach(([t]) => {
       const sp = document.createElement("span"); sp.textContent = t; $("stats").appendChild(sp);
     });
     render();
