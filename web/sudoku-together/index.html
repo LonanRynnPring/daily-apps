@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef2f1">
+<title>Sudoku Together</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+
+/* Layout: one column on phones; board left + controls right on wide screens. Graph-paper calm, two inks for two players. */
+:root {
+  --bg: #eef2f1;
+  --paper: #fbfcfc;
+  --ink: #1b2a33;
+  --ink-soft: #5b6b74;
+  --line: #c9d3d6;
+  --line-strong: #2a3a44;
+  --tint: #e3ebee;
+  --tint-strong: #cfdde3;
+  --same: #d3e4f5;
+  --given: #1b2a33;
+  --me: #2463c9;
+  --p2: #c46a12;
+  --p3: #2f8f5b;
+  --p4: #9b3fb8;
+  --bad: #c8323c;
+  --bad-bg: #f8dfe0;
+  --good: #2f8f5b;
+  --btn: #ffffff;
+  --btn-border: #ccd6da;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: "Lexend", "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11171c; --paper: #182128; --ink: #e4ecef; --ink-soft: #93a3ab; --line: #2c3a43; --line-strong: #8fa3ad;
+    --tint: #1f2b33; --tint-strong: #283842; --same: #1f3b57; --given: #e4ecef;
+    --me: #6aa5ff; --p2: #f0a04b; --p3: #5cc78c; --p4: #c98ae0; --bad: #ff6b74; --bad-bg: #3a1f23; --good: #5cc78c;
+    --btn: #1d2830; --btn-border: #33434d; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11171c; --paper: #182128; --ink: #e4ecef; --ink-soft: #93a3ab; --line: #2c3a43; --line-strong: #8fa3ad;
+  --tint: #1f2b33; --tint-strong: #283842; --same: #1f3b57; --given: #e4ecef;
+  --me: #6aa5ff; --p2: #f0a04b; --p3: #5cc78c; --p4: #c98ae0; --bad: #ff6b74; --bad-bg: #3a1f23; --good: #5cc78c;
+  --btn: #1d2830; --btn-border: #33434d; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 15px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 18px 32px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+h1 { font-family: var(--font-num); font-weight: 500; font-size: 1.6rem; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--ink-soft); font-size: 0.85rem; margin-top: 2px; }
+.players { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font-size: 0.82rem; }
+.chip .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--me)); }
+.chip.away { opacity: 0.55; }
+.main { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 860px) { .main { grid-template-columns: minmax(0, 540px) minmax(0, 1fr); align-items: start; } }
+.boardcol { display: grid; gap: 10px; }
+.status { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 0.85rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.status b { color: var(--ink); font-weight: 600; }
+.diff { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; font-weight: 600; color: var(--ink); }
+.board {
+  width: 100%; max-width: 540px; aspect-ratio: 1; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(9, minmax(0, 1fr));
+  background: var(--paper); border: 2.5px solid var(--line-strong); border-radius: 6px; overflow: hidden; touch-action: manipulation; user-select: none;
+}
+.cell {
+  position: relative; display: flex; align-items: center; justify-content: center; border: 0; padding: 0; margin: 0;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--paper);
+  font-family: var(--font-num); font-size: clamp(1.15rem, 5.4vw, 1.85rem); font-weight: 400; color: var(--me); cursor: pointer;
+}
+.cell:nth-child(9n) { border-right: 0; }
+.cell.c2, .cell.c5 { border-right: 2px solid var(--line-strong); }
+.cell.r2, .cell.r5 { border-bottom: 2px solid var(--line-strong); }
+.cell.r8 { border-bottom: 0; }
+.cell.zone { background: var(--tint); }
+.cell.same { background: var(--same); }
+.cell.sel { background: var(--tint-strong); box-shadow: inset 0 0 0 2.5px var(--me); z-index: 1; }
+.cell.given { color: var(--given); font-weight: 500; }
+.cell.conflict .v { text-decoration: underline wavy var(--bad); text-underline-offset: 4px; }
+.cell.wrong { background: var(--bad-bg); }
+.cell.wrong .v { color: var(--bad); }
+.cell:focus-visible { outline: 3px solid var(--me); outline-offset: -3px; }
+.cell .peer { position: absolute; inset: 1px; border: 2.5px dashed var(--pc); border-radius: 3px; pointer-events: none; }
+.cell .peer span { position: absolute; top: -1px; left: 1px; font: 600 0.5rem/1 var(--font-ui); color: var(--pc); background: var(--paper); padding: 1px 2px; border-radius: 2px; max-width: 90%; overflow: hidden; white-space: nowrap; }
+.notes { position: absolute; inset: 2px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); font-size: clamp(0.5rem, 2vw, 0.72rem); color: var(--ink-soft); font-family: var(--font-num); }
+.notes span { display: flex; align-items: center; justify-content: center; }
+.notes span.hl { color: var(--me); font-weight: 600; }
+.cell.flash { animation: flash 700ms ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--pc, var(--p2)) 35%, var(--paper)); } }
+@media (prefers-reduced-motion: reduce) { .cell.flash { animation: none; } }
+
+.controls { display: grid; gap: 12px; align-content: start; }
+.pad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
+@media (min-width: 860px) { .pad { grid-template-columns: repeat(3, 1fr); max-width: 300px; } }
+button { font-family: var(--font-ui); color: var(--ink); }
+.key {
+  border: 1px solid var(--btn-border); background: var(--btn); border-radius: 10px; min-height: 52px; display: grid; place-items: center; padding: 4px 0; cursor: pointer;
+  font-family: var(--font-num); font-size: 1.45rem; line-height: 1;
+}
+@media (min-width: 860px) { .key { min-height: 64px; font-size: 1.7rem; } }
+.key small { font: 500 0.62rem var(--font-ui); color: var(--ink-soft); margin-top: 2px; }
+.key.done { opacity: 0.35; }
+.key:active, .tool:active { transform: translateY(1px); }
+.tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+@media (min-width: 860px) { .tools { max-width: 300px; grid-template-columns: repeat(2, 1fr); } }
+.tool { border: 1px solid var(--btn-border); background: var(--btn); border-radius: 10px; min-height: 46px; font-size: 0.85rem; font-weight: 500; cursor: pointer; padding: 6px; }
+.tool[aria-pressed="true"] { background: var(--me); border-color: var(--me); color: #fff; }
+.tool:disabled { opacity: 0.4; cursor: default; }
+.toggle { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--ink-soft); }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+.panel h2 { font: 600 0.72rem var(--font-ui); text-transform: uppercase; letter-spacing: 0.09em; color: var(--ink-soft); margin: 0; }
+.newrow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.newrow button { border: 1px solid var(--btn-border); background: var(--btn); border-radius: 9px; min-height: 40px; font-size: 0.82rem; font-weight: 500; cursor: pointer; }
+.confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.85rem; }
+.confirm button { border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+.confirm .yes { background: var(--me); color: #fff; }
+.confirm .no { background: var(--tint); }
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.84rem; }
+.feed li { display: flex; gap: 8px; align-items: baseline; }
+.feed .who { font-weight: 600; color: var(--c); }
+.feed time { margin-left: auto; color: var(--ink-soft); font-size: 0.75rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.history { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 0.84rem; }
+.history button { width: 100%; display: flex; gap: 10px; align-items: baseline; border: 0; background: transparent; padding: 7px 6px; border-radius: 7px; cursor: pointer; text-align: left; font-variant-numeric: tabular-nums; }
+.history button:hover, .history button.cur { background: var(--tint); }
+.history .st { margin-left: auto; color: var(--ink-soft); font-size: 0.78rem; }
+.history .st.ok { color: var(--good); font-weight: 600; }
+.muted { color: var(--ink-soft); font-size: 0.84rem; margin: 0; }
+.banner { border-radius: 12px; padding: 12px 14px; font-size: 0.88rem; background: var(--tint); }
+.banner.win { background: color-mix(in srgb, var(--good) 18%, var(--paper)); border: 1px solid var(--good); }
+.banner strong { font-family: var(--font-num); font-weight: 500; font-size: 1.05rem; }
+.overlay { grid-column: 1 / -1; }
+
+body { margin: 0; }
+[hidden] { display: none !important; }
+.invite { display: grid; gap: 8px; }
+.linkbox { display: flex; gap: 6px; }
+.linkbox input { flex: 1; min-width: 0; font: 0.82rem var(--font-ui); padding: 9px 10px; border-radius: 8px; border: 1px solid var(--btn-border); background: var(--bg); color: var(--ink); }
+.linkbox button, .primary { border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; background: var(--me); color: #fff; }
+.chip.me { cursor: pointer; }
+.modal { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink) 45%, transparent); display: grid; place-items: center; padding: 16px; z-index: 50; }
+.modal .box { width: min(420px, 100%); background: var(--paper); border-radius: 16px; padding: 20px; display: grid; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.modal h2 { font: 500 1.25rem var(--font-num); margin: 0; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.modal p { margin: 0; color: var(--ink-soft); font-size: 0.9rem; line-height: 1.45; }
+.modal input { font: 1rem var(--font-ui); padding: 11px 12px; border-radius: 10px; border: 1px solid var(--btn-border); background: var(--bg); color: var(--ink); }
+.conn { font-size: 0.78rem; color: var(--ink-soft); }
+.conn.off { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Sudoku Together</h1>
+      <div class="sub" id="sub">One puzzle, two pencils. Moves show up for everyone instantly.</div>
+    </div>
+    <div class="players" id="players" aria-label="Who is here"></div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <div class="main">
+    <div class="boardcol">
+      <div class="status">
+        <span><span class="diff" id="diff">Loading</span> · <span id="filled">0</span>/81</span>
+        <span>Time <b id="timer">0:00</b></span>
+      </div>
+      <div class="board" id="board" role="grid" aria-label="Sudoku board"></div>
+      <div class="conn" id="conn"></div>
+    </div>
+
+    <div class="controls">
+      <div class="pad" id="pad" aria-label="Numbers"></div>
+      <div class="tools">
+        <button class="tool" id="pencil" aria-pressed="false" title="Pencil marks (P)">Pencil</button>
+        <button class="tool" id="erase" title="Erase (Backspace)">Erase</button>
+        <button class="tool" id="undo" title="Undo your last move (U)">Undo</button>
+        <button class="tool" id="hint" title="Fill the selected cell">Hint</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="showMistakes"> Show wrong numbers in red</label>
+
+      <section class="panel invite" id="invitePanel">
+        <h2>Play with someone</h2>
+        <p class="muted">Send this link. Whoever opens it joins this board. No account or sign-in needed.</p>
+        <div class="linkbox">
+          <input id="roomLink" readonly aria-label="Room link">
+          <button id="copyLink">Copy</button>
+        </div>
+        <button class="tool" id="shareLink" hidden>Share link…</button>
+      </section>
+
+      <section class="panel">
+        <h2>Recent moves</h2>
+        <ul class="feed" id="feed"></ul>
+      </section>
+
+      <section class="panel">
+        <h2>New puzzle</h2>
+        <div class="newrow" id="newrow">
+          <button data-d="easy">Easy</button><button data-d="medium">Medium</button><button data-d="hard">Hard</button><button data-d="expert">Expert</button>
+        </div>
+        <div class="confirm" id="confirm" hidden></div>
+        <p class="muted">Starts a fresh puzzle for everyone in this room. Older puzzles stay in the list below.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Puzzles</h2>
+        <ul class="history" id="history"></ul>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="nameModal" hidden>
+  <form class="box" id="nameForm">
+    <h2>What should we call you?</h2>
+    <p>Your name shows next to the numbers you place, so the other player knows who did what.</p>
+    <input id="nameInput" maxlength="24" autocomplete="nickname" placeholder="e.g. Dad" required>
+    <button class="primary" type="submit">Start playing</button>
+  </form>
+</div>
+
+<script src="config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+
+(() => {
+  "use strict";
+  // ------------------------------------------------------------------ generator
+  const GIVENS = { easy: 38, medium: 31, hard: 27, expert: 24 };
+  const LABEL = { easy: "Easy", medium: "Medium", hard: "Hard", expert: "Expert" };
+  const BOX = (r, c) => Math.floor(r / 3) * 3 + Math.floor(c / 3);
+  const PEERS = [];
+  for (let i = 0; i < 81; i++) {
+    const r = Math.floor(i / 9), c = i % 9, s = new Set();
+    for (let k = 0; k < 9; k++) { s.add(r * 9 + k); s.add(k * 9 + c); }
+    const br = r - r % 3, bc = c - c % 3;
+    for (let dr = 0; dr < 3; dr++) for (let dc = 0; dc < 3; dc++) s.add((br + dr) * 9 + bc + dc);
+    s.delete(i);
+    PEERS.push([...s]);
+  }
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  function popcount(m) { let n = 0; while (m) { m &= m - 1; n++; } return n; }
+
+  // counts solutions up to `limit`; if `out` given, writes the first solution found
+  function solve(grid, limit, randomize, out) {
+    const g = grid.slice(), rows = new Array(9).fill(0), cols = new Array(9).fill(0), boxes = new Array(9).fill(0);
+    for (let i = 0; i < 81; i++) {
+      const v = g[i]; if (!v) continue;
+      const r = Math.floor(i / 9), c = i % 9, b = BOX(r, c), bit = 1 << v;
+      if ((rows[r] | cols[c] | boxes[b]) & bit) return 0;
+      rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit;
+    }
+    let count = 0;
+    (function rec() {
+      if (count >= limit) return;
+      let best = -1, bestMask = 0, bestN = 10;
+      for (let i = 0; i < 81; i++) {
+        if (g[i]) continue;
+        const r = Math.floor(i / 9), c = i % 9;
+        const mask = ~(rows[r] | cols[c] | boxes[BOX(r, c)]) & 0x3fe;
+        const n = popcount(mask);
+        if (n < bestN) { best = i; bestMask = mask; bestN = n; if (n <= 1) break; }
+      }
+      if (best < 0) { count++; if (out && count === 1) for (let i = 0; i < 81; i++) out[i] = g[i]; return; }
+      if (bestN === 0) return;
+      const r = Math.floor(best / 9), c = best % 9, b = BOX(r, c);
+      const vals = []; for (let v = 1; v <= 9; v++) if (bestMask & (1 << v)) vals.push(v);
+      if (randomize) shuffle(vals);
+      for (const v of vals) {
+        const bit = 1 << v;
+        g[best] = v; rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit;
+        rec();
+        g[best] = 0; rows[r] &= ~bit; cols[c] &= ~bit; boxes[b] &= ~bit;
+        if (count >= limit) return;
+      }
+    })();
+    return count;
+  }
+
+  function generate(difficulty) {
+    const target = GIVENS[difficulty] || 31;
+    let best = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const full = new Array(81).fill(0);
+      solve(new Array(81).fill(0), 1, true, full);
+      const p = full.slice();
+      let givens = 81;
+      const order = shuffle([...Array(41).keys()]); // symmetric pairs i and 80-i
+      for (const i of order) {
+        if (givens <= target) break;
+        const j = 80 - i;
+        const si = p[i], sj = p[j];
+        p[i] = 0; p[j] = 0;
+        if (solve(p, 2, false) !== 1) { p[i] = si; p[j] = sj; }
+        else givens -= (i === j ? 1 : 2);
+      }
+      if (!best || givens < best.givens) best = { puzzle: p, solution: full, givens };
+      if (givens <= target + 1) break;
+    }
+    return { givens: best.puzzle.join(""), solution: best.solution.join("") };
+  }
+
+  // ------------------------------------------------------------------ state
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  };
+  function randId(n) { const a = "abcdefghijkmnpqrstuvwxyz23456789"; let s = ""; const r = new Uint32Array(n); crypto.getRandomValues(r); for (let i = 0; i < n; i++) s += a[r[i] % a.length]; return s; }
+
+  const state = {
+    fb: null, base: null, myId: null, local: false, connected: false,
+    gameId: null, game: null, games: [], peers: [], players: {},
+    sel: -1, pencil: false, showMistakes: store.get("st-mistakes") === "1", undo: [],
+    loaded: false,
+  };
+  state.myId = store.get("st-client");
+  if (!state.myId) { state.myId = "p" + randId(12); store.set("st-client", state.myId); }
+  state.myName = store.get("st-name") || "";
+
+  // room code lives in the link: #r-xxxxxxxxxxxx
+  let room = (location.hash || "").replace(/^#/, "");
+  if (!/^r-[a-z0-9]{8,32}$/.test(room)) {
+    room = store.get("st-room") || ("r-" + randId(12));
+    try { history.replaceState(null, "", location.pathname + location.search + "#" + room); } catch (e) { location.hash = room; }
+  }
+  store.set("st-room", room);
+  state.room = room;
+
+  const $ = (id) => document.getElementById(id);
+  const boardEl = $("board"), padEl = $("pad");
+  const cells = [];
+  for (let i = 0; i < 81; i++) {
+    const b = document.createElement("button");
+    const r = Math.floor(i / 9), c = i % 9;
+    b.className = `cell r${r} c${c}`;
+    b.setAttribute("role", "gridcell");
+    b.dataset.i = i;
+    b.addEventListener("click", () => select(i));
+    boardEl.appendChild(b);
+    cells.push(b);
+  }
+  const keys = [];
+  for (let v = 1; v <= 9; v++) {
+    const k = document.createElement("button");
+    k.className = "key";
+    k.setAttribute("aria-label", "Number " + v);
+    const n = document.createElement("span"); n.textContent = v;
+    const s = document.createElement("small");
+    k.append(n, s);
+    k.addEventListener("click", () => input(v));
+    padEl.appendChild(k);
+    keys.push(k);
+  }
+
+
+  // ------------------------------------------------------------------ players & colours
+  const PALETTE = ["--me", "--p2", "--p3", "--p4"];
+  function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
+  // everyone sees the same colours: players are ordered by when they first joined the room
+  function playerOrder() {
+    return Object.keys(state.players).sort((a, b) => ((state.players[a] || {}).joinedAt || 0) - ((state.players[b] || {}).joinedAt || 0) || (a < b ? -1 : 1));
+  }
+  function colorVar(uid) {
+    if (!uid) return "var(--me)";
+    const order = playerOrder();
+    const idx = order.indexOf(uid);
+    return `var(${PALETTE[(idx >= 0 ? idx : hash(uid)) % PALETTE.length]})`;
+  }
+  function playerIds() {
+    const ids = playerOrder().slice();
+    if (state.myId && !ids.includes(state.myId)) ids.push(state.myId);
+    return ids;
+  }
+  function nameOf(uid) {
+    if (!uid) return "Someone";
+    if (uid === state.myId) return "You";
+    const p = state.players[uid];
+    return (p && p.name) ? String(p.name).slice(0, 24) : "Someone";
+  }
+  function resolveNames() {}
+
+  // ------------------------------------------------------------------ derived board
+  function cellAt(i) {
+    const g = state.game; if (!g) return null;
+    const given = +g.givens[i];
+    if (given) return { v: given, given: true, n: "" };
+    const c = (g.cells || {})["c" + i] || {};
+    return { v: c.v || 0, given: false, n: c.n || "", by: c.by, at: c.at, hint: !!c.hint };
+  }
+  function boardValues() { const a = []; for (let i = 0; i < 81; i++) { const c = cellAt(i); a.push(c ? c.v : 0); } return a; }
+
+  // ------------------------------------------------------------------ rendering
+  function render() {
+    const g = state.game;
+    const vals = boardValues();
+    const selV = state.sel >= 0 ? vals[state.sel] : 0;
+    const counts = new Array(10).fill(0);
+    vals.forEach((v) => counts[v]++);
+    const peerAt = {};
+    state.peers.forEach((p) => {
+      if (p.isMe || !p.presence || p.presence.game !== state.gameId) return;
+      const cell = p.presence.cell;
+      if (typeof cell === "number" && cell >= 0 && cell < 81) (peerAt[cell] = peerAt[cell] || []).push(p);
+    });
+    for (let i = 0; i < 81; i++) {
+      const el = cells[i], c = cellAt(i);
+      const r = Math.floor(i / 9), col = i % 9;
+      el.className = `cell r${r} c${col}`;
+      el.textContent = "";
+      if (!c) continue;
+      if (state.sel >= 0) {
+        const sr = Math.floor(state.sel / 9), sc = state.sel % 9;
+        if (i === state.sel) el.classList.add("sel");
+        else if (selV && c.v === selV) el.classList.add("same");
+        else if (r === sr || col === sc || BOX(r, col) === BOX(sr, sc)) el.classList.add("zone");
+      }
+      if (c.given) el.classList.add("given");
+      if (c.v) {
+        const s = document.createElement("span");
+        s.className = "v";
+        s.textContent = c.v;
+        if (!c.given) s.style.color = colorVar(c.by);
+        el.appendChild(s);
+        if (PEERS[i].some((j) => vals[j] === c.v)) el.classList.add("conflict");
+        if (!c.given && state.showMistakes && +g.solution[i] !== c.v) el.classList.add("wrong");
+        el.setAttribute("aria-label", `Row ${r + 1} column ${col + 1}: ${c.v}${c.given ? " (given)" : ""}`);
+      } else if (c.n) {
+        const box = document.createElement("div");
+        box.className = "notes";
+        for (let v = 1; v <= 9; v++) {
+          const sp = document.createElement("span");
+          if (c.n.includes(String(v))) { sp.textContent = v; if (v === selV) sp.className = "hl"; }
+          box.appendChild(sp);
+        }
+        el.appendChild(box);
+        el.setAttribute("aria-label", `Row ${r + 1} column ${col + 1}: empty, notes ${c.n.split("").join(" ")}`);
+      } else {
+        el.setAttribute("aria-label", `Row ${r + 1} column ${col + 1}: empty`);
+      }
+      (peerAt[i] || []).forEach((p) => {
+        const d = document.createElement("div");
+        d.className = "peer";
+        d.style.setProperty("--pc", colorVar(p.by));
+        const t = document.createElement("span");
+        t.textContent = nameOf(p.by);
+        d.appendChild(t);
+        el.appendChild(d);
+      });
+    }
+    keys.forEach((k, idx) => {
+      const v = idx + 1;
+      const left = Math.max(0, 9 - counts[v]);
+      k.lastChild.textContent = g ? (left ? left + " left" : "done") : "";
+      k.classList.toggle("done", !!g && left === 0);
+    });
+    $("filled").textContent = 81 - counts[0];
+    $("diff").textContent = g ? (LABEL[g.difficulty] || "Puzzle") : (state.loaded ? "No puzzle yet" : "Loading");
+    $("pencil").setAttribute("aria-pressed", state.pencil ? "true" : "false");
+    $("undo").disabled = !state.undo.length;
+    $("showMistakes").checked = state.showMistakes;
+    renderPlayers();
+    renderFeed();
+    renderHistory();
+    renderBanner(vals);
+    tick();
+  }
+
+  function renderPlayers() {
+    const el = $("players");
+    el.textContent = "";
+    const online = new Set(state.peers.filter((p) => p.kind !== "agent").map((p) => p.by).filter(Boolean));
+    if (state.myId) online.add(state.myId);
+    const ids = playerIds();
+    if (state.myId && !ids.includes(state.myId)) ids.unshift(state.myId);
+    ids.forEach((uid) => {
+      const c = document.createElement("span");
+      c.className = "chip" + (online.has(uid) ? "" : " away") + (uid === state.myId ? " me" : "");
+      if (uid === state.myId) c.title = "Change your name";
+      c.style.setProperty("--c", colorVar(uid));
+      const d = document.createElement("span"); d.className = "dot";
+      const t = document.createElement("span");
+      t.textContent = (uid === state.myId ? (state.myName ? state.myName + " (you)" : "You") : nameOf(uid)) + (online.has(uid) ? "" : " · away");
+      c.append(d, t);
+      el.appendChild(c);
+    });
+  }
+
+  function ago(ms) {
+    const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 86400) return Math.floor(s / 3600) + " h ago";
+    return Math.floor(s / 86400) + " d ago";
+  }
+
+  function renderFeed() {
+    const el = $("feed");
+    el.textContent = "";
+    const g = state.game;
+    const cs = g ? g.cells || {} : {};
+    const moves = Object.keys(cs).map((k) => ({ i: +k.slice(1), ...cs[k] })).filter((m) => m.at && m.v).sort((a, b) => b.at - a.at).slice(0, 5);
+    if (!moves.length) {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = g ? "No moves yet. Tap a square, then a number." : "Start a puzzle to see moves here.";
+      el.appendChild(li);
+      return;
+    }
+    moves.forEach((m) => {
+      const li = document.createElement("li");
+      const who = document.createElement("span");
+      who.className = "who";
+      who.style.setProperty("--c", colorVar(m.by));
+      who.textContent = nameOf(m.by);
+      const what = document.createElement("span");
+      what.textContent = `${m.hint ? "revealed" : "placed"} ${m.v} at row ${Math.floor(m.i / 9) + 1}, column ${m.i % 9 + 1}`;
+      const t = document.createElement("time");
+      t.textContent = ago(m.at);
+      li.append(who, what, t);
+      el.appendChild(li);
+    });
+  }
+
+  function fmtTime(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
+  }
+  function tick() {
+    const g = state.game;
+    $("timer").textContent = g ? fmtTime((g.solvedAt || Date.now()) - g.createdAt) : "0:00";
+  }
+  setInterval(tick, 1000);
+
+  function renderHistory() {
+    const el = $("history");
+    el.textContent = "";
+    if (!state.games.length) {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = state.loaded ? "No puzzles yet." : "Loading…";
+      el.appendChild(li);
+      return;
+    }
+    state.games.forEach((g) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      if (g.id === state.gameId) b.className = "cur";
+      const filled = (() => { let n = 0; for (let i = 0; i < 81; i++) if (+g.givens[i] || ((g.cells || {})["c" + i] || {}).v) n++; return n; })();
+      const d = document.createElement("span");
+      d.textContent = `${LABEL[g.difficulty] || "Puzzle"} · ${new Date(g.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+      const st = document.createElement("span");
+      st.className = "st" + (g.solvedAt ? " ok" : "");
+      st.textContent = g.solvedAt ? `Solved in ${fmtTime(g.solvedAt - g.createdAt)}` : `${filled}/81` + (g.id === state.gameId ? " · playing" : "");
+      b.append(d, st);
+      b.addEventListener("click", () => switchGame(g.id));
+      li.appendChild(b);
+      el.appendChild(li);
+    });
+  }
+
+  function renderBanner(vals) {
+    const el = $("banner");
+    const g = state.game;
+    el.className = "banner";
+    if (state.local) {
+      el.hidden = false;
+      el.textContent = "Playing on this device only: the shared online board isn't set up yet (Firebase settings missing in config.js).";
+      return;
+    }
+    if (!g) {
+      if (state.loaded) {
+        el.hidden = false;
+        el.textContent = "No puzzle yet. Pick a difficulty under New puzzle to start one for both of you.";
+      } else el.hidden = true;
+      return;
+    }
+    if (g.solvedAt) {
+      el.hidden = false;
+      el.classList.add("win");
+      el.textContent = "";
+      const s = document.createElement("strong");
+      s.textContent = `Solved in ${fmtTime(g.solvedAt - g.createdAt)}!`;
+      const counts = {};
+      const cs = g.cells || {};
+      Object.keys(cs).forEach((k) => { const c = cs[k]; if (c && c.v && c.by) counts[c.by] = (counts[c.by] || 0) + 1; });
+      const parts = Object.keys(counts).map((u) => `${nameOf(u)} ${counts[u]}`);
+      const t = document.createElement("span");
+      t.textContent = parts.length ? "  Numbers placed: " + parts.join(", ") + "." + (g.hints ? ` Hints used: ${g.hints}.` : "") : "";
+      el.append(s, t);
+      return;
+    }
+    el.hidden = true;
+  }
+
+  // ------------------------------------------------------------------ input
+  function select(i) {
+    state.sel = i;
+    render();
+    sendPresence();
+  }
+
+  function writeCells(patch, extra) {
+    const g = state.game;
+    if (!g) return;
+    // optimistic local merge
+    g.cells = g.cells || {};
+    Object.keys(patch).forEach((k) => { g.cells[k] = Object.assign({}, g.cells[k] || {}, patch[k]); });
+    if (extra) Object.assign(g, extra);
+    render();
+    if (state.base && state.gameId) {
+      const up = {};
+      const pre = "games/" + state.gameId + "/";
+      Object.keys(patch).forEach((k) => Object.keys(patch[k]).forEach((f) => {
+        const v = patch[k][f];
+        up[pre + "cells/" + k + "/" + f] = v === undefined ? null : v;
+      }));
+      if (extra && extra.hints !== undefined) up[pre + "hints"] = firebase.database.ServerValue.increment(1);
+      state.base.update(up).catch((e) => showError(e));
+    }
+    checkSolved();
+  }
+
+  function showError(e) {
+    const el = $("banner");
+    el.hidden = false;
+    el.className = "banner";
+    el.textContent = e && /permission/i.test(String(e.code || e.message || ""))
+      ? "The online board refused the change. Check the database rules in the Firebase console (see the setup notes)."
+      : "That move didn't save. Check your connection and try again.";
+  }
+
+  function input(v) {
+    const i = state.sel, g = state.game;
+    if (i < 0 || !g || g.solvedAt) return;
+    const c = cellAt(i);
+    if (c.given) return;
+    if (state.pencil && !c.v) {
+      const n = c.n.includes(String(v)) ? c.n.replace(String(v), "") : (c.n + v).split("").sort().join("");
+      state.undo.push({ i, v: c.v, n: c.n, by: c.by, at: c.at, mine: { n } });
+      writeCells({ ["c" + i]: { n } });
+      return;
+    }
+    const nv = c.v === v ? 0 : v;
+    state.undo.push({ i, v: c.v, n: c.n, by: c.by || null, at: c.at || 0, mine: { v: nv } });
+    const patch = { ["c" + i]: { v: nv, by: state.myId, at: Date.now(), hint: false } };
+    if (nv) {
+      // clear this number from pencil marks in the same row, column and box
+      PEERS[i].forEach((j) => {
+        const pc = cellAt(j);
+        if (!pc.given && !pc.v && pc.n && pc.n.includes(String(nv))) patch["c" + j] = { n: pc.n.replace(String(nv), "") };
+      });
+    }
+    writeCells(patch);
+  }
+
+  function erase() {
+    const i = state.sel, g = state.game;
+    if (i < 0 || !g || g.solvedAt) return;
+    const c = cellAt(i);
+    if (c.given || (!c.v && !c.n)) return;
+    state.undo.push({ i, v: c.v, n: c.n, by: c.by || null, at: c.at || 0, mine: { v: 0, n: "" } });
+    writeCells({ ["c" + i]: { v: 0, n: "", by: state.myId, at: Date.now(), hint: false } });
+  }
+
+  function undo() {
+    const u = state.undo.pop();
+    if (!u || !state.game) { render(); return; }
+    const c = cellAt(u.i);
+    // only undo if nobody changed the square since
+    if (u.mine.v !== undefined && c.v !== u.mine.v) { render(); return; }
+    if (u.mine.n !== undefined && u.mine.v === undefined && c.n !== u.mine.n) { render(); return; }
+    writeCells({ ["c" + u.i]: { v: u.v || 0, n: u.n || "", by: u.by || null, at: u.at || 0 } });
+    state.sel = u.i;
+    render();
+  }
+
+  function hint() {
+    const g = state.game;
+    if (!g || g.solvedAt) return;
+    let i = state.sel;
+    const ok = (j) => { const c = cellAt(j); return !c.given && c.v !== +g.solution[j]; };
+    if (i < 0 || !ok(i)) {
+      const empties = []; for (let j = 0; j < 81; j++) if (ok(j)) empties.push(j);
+      if (!empties.length) return;
+      i = empties[Math.floor(Math.random() * empties.length)];
+    }
+    const v = +g.solution[i];
+    state.sel = i;
+    writeCells({ ["c" + i]: { v, n: "", by: state.myId, at: Date.now(), hint: true } }, { hints: (g.hints || 0) + 1 });
+    sendPresence();
+  }
+
+  function checkSolved() {
+    const g = state.game;
+    if (!g || g.solvedAt) return;
+    const vals = boardValues();
+    if (vals.join("") === g.solution) {
+      const solvedAt = Date.now();
+      g.solvedAt = solvedAt;
+      render();
+      if (state.base && state.gameId) {
+        state.base.child("games/" + state.gameId + "/solvedAt").transaction((v) => v || solvedAt).catch(() => {});
+      }
+    }
+  }
+
+  $("pencil").addEventListener("click", () => { state.pencil = !state.pencil; render(); });
+  $("erase").addEventListener("click", erase);
+  $("undo").addEventListener("click", undo);
+  $("hint").addEventListener("click", hint);
+  $("showMistakes").addEventListener("change", (e) => {
+    state.showMistakes = e.target.checked;
+    try { localStorage.setItem("st-mistakes", state.showMistakes ? "1" : "0"); } catch (err) {}
+    render();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    const k = e.key;
+    if (k >= "1" && k <= "9") { input(+k); e.preventDefault(); return; }
+    if (k === "Backspace" || k === "Delete" || k === "0") { erase(); e.preventDefault(); return; }
+    if (k === "p" || k === "P" || k === "n" || k === "N") { state.pencil = !state.pencil; render(); return; }
+    if (k === "u" || k === "U" || ((e.metaKey || e.ctrlKey) && k === "z")) { undo(); e.preventDefault(); return; }
+    const moves = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 };
+    if (k in moves) {
+      e.preventDefault();
+      let i = state.sel < 0 ? 40 : state.sel;
+      const r = Math.floor(i / 9), c = i % 9;
+      if (k === "ArrowLeft") i = r * 9 + (c + 8) % 9;
+      else if (k === "ArrowRight") i = r * 9 + (c + 1) % 9;
+      else i = (i + moves[k] + 81) % 81;
+      select(i);
+      cells[i].focus();
+    }
+  });
+
+  // ------------------------------------------------------------------ new puzzle
+  let pendingDiff = null;
+  document.querySelectorAll("#newrow button").forEach((b) => b.addEventListener("click", () => {
+    pendingDiff = b.dataset.d;
+    const g = state.game;
+    const inProgress = g && !g.solvedAt && Object.keys(g.cells || {}).some((k) => (g.cells[k] || {}).v);
+    if (!inProgress) { startNew(pendingDiff); return; }
+    const box = $("confirm");
+    box.hidden = false;
+    box.textContent = "";
+    const t = document.createElement("span");
+    t.textContent = `Start a new ${LABEL[pendingDiff]} puzzle? The current one stays in the list.`;
+    const yes = document.createElement("button"); yes.className = "yes"; yes.textContent = "Start it";
+    const no = document.createElement("button"); no.className = "no"; no.textContent = "Keep playing";
+    yes.addEventListener("click", () => { box.hidden = true; startNew(pendingDiff); });
+    no.addEventListener("click", () => { box.hidden = true; });
+    box.append(t, yes, no);
+  }));
+
+  async function startNew(difficulty) {
+    const gen = generate(difficulty);
+    const id = "g" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+    const game = { difficulty, givens: gen.givens, solution: gen.solution, createdAt: Date.now(), createdBy: state.myId, cells: {}, hints: 0 };
+    state.undo = [];
+    state.sel = -1;
+    if (state.base) {
+      try {
+        await state.base.child("games/" + id).set(game);
+        await state.base.child("current").set(id);
+      } catch (e) { showError(e); }
+    } else {
+      state.games.unshift(Object.assign({ id }, game));
+      state.gameId = id;
+      state.game = Object.assign({}, game);
+      render();
+    }
+  }
+
+  async function switchGame(id) {
+    if (id === state.gameId) return;
+    state.undo = [];
+    state.sel = -1;
+    if (state.base) {
+      try { await state.base.child("current").set(id); } catch (e) { showError(e); }
+    } else {
+      const g = state.games.find((x) => x.id === id);
+      if (g) { state.gameId = id; state.game = g; render(); }
+    }
+  }
+
+  // ------------------------------------------------------------------ presence
+  let presenceTimer = null;
+  function sendPresence() {
+    if (!state.base) return;
+    clearTimeout(presenceTimer);
+    presenceTimer = setTimeout(() => {
+      state.base.child("presence/" + state.myId).update({ cell: state.sel, game: state.gameId || null, at: firebase.database.ServerValue.TIMESTAMP }).catch(() => {});
+    }, 80);
+  }
+
+  // ------------------------------------------------------------------ data wiring
+  let gameRef = null;
+  function watchGame(id) {
+    if (gameRef) { gameRef.off(); gameRef = null; }
+    state.gameId = id;
+    state.game = null;
+    if (!id) { render(); return; }
+    gameRef = state.base.child("games/" + id);
+    gameRef.on("value", (snap) => {
+      const data = snap.val();
+      if (!data || typeof data.givens !== "string" || typeof data.solution !== "string") { state.game = null; render(); return; }
+      data.cells = data.cells || {};
+      flashChanges(state.game, data);
+      state.game = data;
+      render();
+    }, (e) => showError(e));
+    sendPresence();
+  }
+
+  function flashChanges(prev, next) {
+    if (!prev || !next || !next.cells) return;
+    Object.keys(next.cells).forEach((k) => {
+      const a = (prev.cells || {})[k] || {}, b = next.cells[k] || {};
+      if (b.v !== a.v && b.by && b.by !== state.myId) {
+        const el = cells[+k.slice(1)];
+        if (!el) return;
+        requestAnimationFrame(() => {
+          el.style.setProperty("--pc", colorVar(b.by));
+          el.classList.remove("flash");
+          void el.offsetWidth;
+          el.classList.add("flash");
+        });
+      }
+    });
+  }
+
+  function setupInvite() {
+    const link = location.origin + location.pathname + "#" + state.room;
+    const input = $("roomLink");
+    input.value = link;
+    input.addEventListener("focus", () => input.select());
+    $("copyLink").addEventListener("click", () => {
+      const done = () => { $("copyLink").textContent = "Copied"; setTimeout(() => { $("copyLink").textContent = "Copy"; }, 1500); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, () => { input.select(); });
+      else { input.select(); try { document.execCommand("copy"); done(); } catch (e) {} }
+    });
+    if (navigator.share) {
+      const b = $("shareLink");
+      b.hidden = false;
+      b.addEventListener("click", () => navigator.share({ title: "Sudoku Together", text: "Come and do this sudoku with me:", url: link }).catch(() => {}));
+    }
+  }
+
+  function askName(force) {
+    const modal = $("nameModal"), input = $("nameInput");
+    if (state.myName && !force) return;
+    input.value = state.myName;
+    modal.hidden = false;
+    setTimeout(() => input.focus(), 50);
+  }
+  $("nameForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const n = $("nameInput").value.trim().slice(0, 24);
+    if (!n) return;
+    state.myName = n;
+    store.set("st-name", n);
+    $("nameModal").hidden = true;
+    if (state.base) state.base.child("players/" + state.myId + "/name").set(n).catch(() => {});
+    render();
+  });
+  $("players").addEventListener("click", (e) => { if (e.target.closest(".chip.me")) askName(true); });
+
+  function boot() {
+    setupInvite();
+    render();
+    const cfg = window.SUDOKU_FIREBASE;
+    if (!cfg || !cfg.apiKey || !cfg.databaseURL || !window.firebase) { goLocal(); return; }
+    let app;
+    try { app = firebase.initializeApp(cfg); } catch (e) { goLocal(); return; }
+    const rdb = firebase.database(app);
+    state.fb = rdb;
+    state.base = rdb.ref("rooms/" + state.room);
+    askName(false);
+
+    const me = state.base.child("players/" + state.myId);
+    me.child("joinedAt").transaction((v) => v || Date.now()).catch(() => {});
+    if (state.myName) me.child("name").set(state.myName).catch(() => {});
+
+    const timeout = setTimeout(() => {
+      if (!state.loaded) {
+        const el = $("banner");
+        el.hidden = false;
+        el.className = "banner";
+        el.textContent = "Can't reach the shared board yet. It will appear as soon as the connection comes back.";
+      }
+    }, 10000);
+
+    rdb.ref(".info/connected").on("value", (s) => {
+      state.connected = !!s.val();
+      const c = $("conn");
+      c.textContent = state.connected ? "Connected · moves sync live" : "Offline · your moves will sync when you reconnect";
+      c.className = "conn" + (state.connected ? "" : " off");
+      if (state.connected) {
+        const p = state.base.child("presence/" + state.myId);
+        p.onDisconnect().remove();
+        sendPresence();
+      }
+    });
+    state.base.child("players").on("value", (s) => { state.players = s.val() || {}; render(); });
+    state.base.child("presence").on("value", (s) => {
+      const v = s.val() || {};
+      state.peers = Object.keys(v).map((id) => ({ by: id, isMe: id === state.myId, kind: "viewer", presence: v[id] || {} }));
+      render();
+    });
+    state.base.child("current").on("value", (snap) => {
+      clearTimeout(timeout);
+      const first = !state.loaded;
+      state.loaded = true;
+      const id = snap.val();
+      if (typeof id === "string" && id) {
+        if (id !== state.gameId) { state.undo = []; state.sel = -1; watchGame(id); }
+        else render();
+      } else if (first) {
+        // brand-new room: start a puzzle straight away
+        startNew("medium");
+      } else render();
+    }, (e) => { clearTimeout(timeout); state.loaded = true; showError(e); });
+    state.base.child("games").orderByChild("createdAt").limitToLast(20).on("value", (snap) => {
+      const list = [];
+      snap.forEach((d) => { const g = d.val(); if (g && typeof g.givens === "string") list.push(Object.assign({ id: d.key }, g)); });
+      state.games = list.reverse();
+      renderHistory();
+    });
+  }
+
+  function goLocal() {
+    state.local = true;
+    state.loaded = true;
+    $("invitePanel").hidden = true;
+    startNew("medium");
+  }
+
+  boot();
+})();
+
+</script>
+</body>
+</html>

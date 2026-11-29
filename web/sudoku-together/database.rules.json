@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".read": "$room.matches(/^r-[a-z0-9]{8,32}$/)",
+        ".write": "$room.matches(/^r-[a-z0-9]{8,32}$/)"
+      }
+    }
+  }
+}
