@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Inter:wght@500;700&display=swap">
 <style>
 :root {
-  --sky: #7cc6f0; --ink: #ffffff; --shadow: #1b2a4a; --blue: #2f8cff; --green: #3fbf5f; --gold: #ffc531; --panel: rgba(18, 28, 48, 0.86);
+  --sky: #7cc6f0; --ink: #ffffff; --shadow: #1b2a4a; --blue: #2f8cff; --green: #3fbf5f; --gold: #ffc531; --panel: rgba(18, 28, 48, 0.9);
+  --r0: #7e8da8; --r1: #3fbf5f; --r2: #b46cff;
   --font-game: "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
   --font-ui: "Inter", system-ui, sans-serif;
   color-scheme: light;
@@ -18,189 +19,441 @@
 html, body { margin: 0; height: 100%; background: var(--sky); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 [hidden] { display: none !important; }
 canvas { display: block; width: 100%; height: 100%; }
-.hud { position: fixed; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top, 0px) + 10px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); display: flex; align-items: center; justify-content: space-between; pointer-events: none; font-family: var(--font-game); color: var(--ink); }
+.hud { position: fixed; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top, 0px) + 10px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; font-family: var(--font-game); color: var(--ink); z-index: 5; }
 .pill { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; background: var(--blue); border: 3px solid var(--shadow); border-radius: 999px; padding: 2px 4px 2px 14px; font-size: 22px; text-shadow: 0 2px 0 var(--shadow); box-shadow: 0 3px 0 var(--shadow); min-width: 96px; justify-content: space-between; }
-.coin { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3a8, var(--gold) 45%, #d99a00); border: 2px solid #a87200; }
-.lvl { font-size: 20px; text-shadow: 0 2px 0 var(--shadow); }
-.home { pointer-events: auto; color: #fff; text-decoration: none; font: 700 13px var(--font-ui); background: rgba(27, 42, 74, 0.55); padding: 6px 10px; border-radius: 999px; }
-.left { display: flex; gap: 8px; align-items: center; }
-.overlay { position: fixed; inset: 0; display: grid; place-items: end center; pointer-events: none; padding: 0 max(10px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 14px) max(10px, env(safe-area-inset-left, 0px)); }
-.cards { pointer-events: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 112px)); gap: 8px; }
-.card { border: 3px solid var(--shadow); border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 4px 0 var(--shadow); font-family: var(--font-game); color: #fff; text-align: center; cursor: pointer; padding: 0; }
-.card:disabled { cursor: default; }
-.card .t { padding: 4px 2px; font-size: 15px; text-shadow: 0 2px 0 rgba(0,0,0,.35); letter-spacing: .02em; }
-.card .icon { height: 64px; display: grid; place-items: center; }
-.card .lv { display: flex; gap: 3px; justify-content: center; padding: 4px 0; background: rgba(0,0,0,.25); }
-.card .lv i { width: 12px; height: 6px; border-radius: 2px; background: rgba(255,255,255,.3); }
-.card .lv i.on { background: #fff; }
-.card .buy { background: #2b3550; padding: 4px 2px 6px; font-size: 14px; line-height: 1.1; }
-.card .buy b { display: inline-flex; align-items: center; gap: 4px; font-size: 17px; font-weight: 400; }
-.card .buy b .coin { width: 16px; height: 16px; border-width: 1.5px; }
-.card.poor { filter: saturate(.55) brightness(.85); }
-.c-fire { background: linear-gradient(#5ad06e, #2e9a47); }
-.c-dmg { background: linear-gradient(#57a7ff, #2b6fd6); }
-.c-rev { background: linear-gradient(#ffd24a, #e59a00); }
-.hint { pointer-events: none; position: fixed; left: 50%; bottom: 210px; transform: translateX(-50%); font: 400 20px var(--font-game); color: #fff; text-shadow: 0 2px 0 var(--shadow); text-align: center; white-space: nowrap; }
+.coin { display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3a8, var(--gold) 45%, #d99a00); border: 2px solid #a87200; vertical-align: middle; flex: none; }
+.medal { display: inline-block; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe1f4, #ff6fb5 50%, #b02a72); border: 2px solid #7a1450; vertical-align: middle; flex: none; position: relative; }
+.lvl { font-size: 18px; text-shadow: 0 2px 0 var(--shadow); line-height: 1.05; }
+.lvl small { display: block; font: 700 11px var(--font-ui); opacity: .9; text-shadow: none; }
+.home { pointer-events: auto; color: #fff; text-decoration: none; font: 700 13px var(--font-ui); background: rgba(27, 42, 74, 0.55); padding: 6px 10px; border-radius: 999px; border: 0; cursor: pointer; }
+.left, .right { display: flex; gap: 8px; align-items: center; }
+.iconbtn { pointer-events: auto; border: 0; background: rgba(27, 42, 74, 0.55); color: #fff; border-radius: 999px; width: 36px; height: 32px; font-size: 15px; cursor: pointer; }
+.perkbar { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 0 10px; pointer-events: none; z-index: 4; }
+.perkbar span { background: rgba(18, 28, 48, .7); color: #fff; border-radius: 999px; padding: 2px 8px 2px 6px; font: 700 12px var(--font-ui); display: inline-flex; gap: 3px; align-items: center; }
+.hint { pointer-events: none; position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); font: 400 20px var(--font-game); color: #fff; text-shadow: 0 2px 0 var(--shadow); text-align: center; white-space: nowrap; z-index: 4; }
 .hand { font-size: 44px; display: block; animation: swipe 1.4s ease-in-out infinite; }
 @keyframes swipe { 0%, 100% { transform: translateX(-36px); } 50% { transform: translateX(36px); } }
 @media (prefers-reduced-motion: reduce) { .hand { animation: none; } }
-.result { pointer-events: auto; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(300px, 86vw); background: var(--panel); border-radius: 18px; padding: 22px 18px 18px; text-align: center; color: #fff; font-family: var(--font-game); box-shadow: 0 10px 40px rgba(0,0,0,.35); }
-.result h2 { margin: 0 0 4px; font-weight: 400; font-size: 30px; text-shadow: 0 3px 0 var(--shadow); }
-.result p { margin: 0 0 10px; font: 500 14px var(--font-ui); opacity: .85; }
-.big { display: inline-flex; align-items: center; gap: 10px; font-size: 52px; color: #fff; text-shadow: 0 3px 0 #a87200, 0 0 18px rgba(255,197,49,.6); margin: 6px 0 14px; }
-.big .coin { width: 48px; height: 48px; border-width: 3px; }
-.next { font: 400 26px var(--font-game); color: #fff; background: linear-gradient(#5ab8ff, #2b7be0); border: 3px solid var(--shadow); border-radius: 14px; padding: 8px 34px; box-shadow: 0 4px 0 var(--shadow); text-shadow: 0 2px 0 var(--shadow); cursor: pointer; }
-.next:active, .card:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 var(--shadow); }
+
+.screen { position: fixed; inset: 0; z-index: 10; background: rgba(10, 18, 36, .74); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; justify-content: center; -webkit-overflow-scrolling: touch; }
+.col { width: min(460px, 100%); padding: calc(env(safe-area-inset-top, 0px) + 64px) 16px calc(env(safe-area-inset-bottom, 0px) + 28px); color: #fff; font-family: var(--font-ui); display: flex; flex-direction: column; gap: 12px; }
+.h1 { font: 400 42px/1 var(--font-game); text-align: center; text-shadow: 0 4px 0 var(--shadow); margin: 0; letter-spacing: .01em; }
+.h1 em { display: block; font-style: normal; font-size: 20px; color: var(--gold); margin-top: 4px; letter-spacing: .12em; }
+.h2 { font: 400 28px/1.05 var(--font-game); text-align: center; text-shadow: 0 3px 0 var(--shadow); margin: 0; }
+.sub { text-align: center; opacity: .85; font-size: 14px; margin: 0; line-height: 1.4; }
+.tag { align-self: center; font: 700 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; background: rgba(255,255,255,.14); padding: 4px 10px; border-radius: 999px; }
+.tag.end { background: #ff4b6e; }
+.btn { font: 400 22px var(--font-game); color: #fff; background: linear-gradient(#5ab8ff, #2b7be0); border: 3px solid var(--shadow); border-radius: 14px; padding: 10px 16px; box-shadow: 0 4px 0 var(--shadow); text-shadow: 0 2px 0 var(--shadow); cursor: pointer; width: 100%; }
+.btn.green { background: linear-gradient(#6fe08a, #2e9a47); }
+.btn.gold { background: linear-gradient(#ffd96b, #e59a00); }
+.btn.dark { background: linear-gradient(#4a5878, #2b3550); }
+.btn.red { background: linear-gradient(#ff7b7b, #d63a3a); }
+.btn small { display: block; font: 700 12px var(--font-ui); text-shadow: none; opacity: .9; }
+.btn:disabled { filter: saturate(.3) brightness(.75); cursor: default; }
+.btn:active:not(:disabled), .pcard:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 var(--shadow); }
+.row { display: flex; gap: 10px; }
+.row > * { flex: 1; }
+.box { background: rgba(255,255,255,.08); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.45; }
+.box b { font-weight: 700; }
+.mod { border: 2px solid #ff6b6b; background: rgba(255, 75, 75, .14); }
+.stat { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+.stat:last-child { border-bottom: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; }
+.pcard { position: relative; text-align: left; border: 3px solid var(--shadow); border-radius: 14px; padding: 10px 10px 30px; color: #fff; cursor: pointer; box-shadow: 0 4px 0 var(--shadow); font-family: var(--font-ui); background: linear-gradient(#3b4a6b, #26304a); min-height: 150px; display: flex; flex-direction: column; gap: 4px; }
+.pcard.r0 { border-color: var(--r0); }
+.pcard.r1 { border-color: var(--r1); background: linear-gradient(#2f5a45, #1d3a2d); }
+.pcard.r2 { border-color: var(--r2); background: linear-gradient(#4f3672, #2c1f45); }
+.pcard .pi { font-size: 30px; line-height: 1; }
+.pcard .pn { font: 400 18px/1.05 var(--font-game); }
+.pcard .pn small { font: 700 11px var(--font-ui); color: var(--gold); }
+.pcard .pd { font-size: 12.5px; opacity: .9; line-height: 1.35; }
+.pcard .pr { position: absolute; left: 10px; bottom: 8px; font: 700 10px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; opacity: .75; }
+.pcard .price { position: absolute; right: 8px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px; font: 400 17px var(--font-game); }
+.pcard .price .coin, .pcard .price .medal { width: 16px; height: 16px; border-width: 1.5px; }
+.pcard.sold { opacity: .35; }
+.pcard.locked { filter: grayscale(.6); }
+.pcard:disabled { cursor: default; }
+.pcard:disabled:not(.owned):not(.sold) { opacity: .55; }
+.pcard.owned { outline: 2px solid var(--gold); }
+.section { font: 700 12px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; opacity: .7; margin-top: 6px; }
+.big { display: flex; justify-content: center; align-items: center; gap: 10px; font: 400 46px var(--font-game); text-shadow: 0 3px 0 #7a1450; }
+.big .medal { width: 40px; height: 40px; border-width: 3px; }
+.big .coin { width: 40px; height: 40px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.chips span { background: rgba(255,255,255,.12); border-radius: 999px; padding: 3px 10px 3px 7px; font-size: 13px; font-weight: 700; }
+.antes { display: flex; gap: 4px; justify-content: center; }
+.antes i { width: 26px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.2); }
+.antes i.done { background: var(--green); }
+.antes i.now { background: var(--gold); }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.mute { pointer-events: auto; border: 0; background: rgba(27, 42, 74, 0.55); color: #fff; border-radius: 999px; width: 34px; height: 30px; font-size: 15px; cursor: pointer; }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Bridge Blitz game. Drag left and right to steer your squad."></canvas>
 
-<div class="hud">
-  <div class="left"><a class="home" href="../../">← Apps</a><span class="lvl" id="lvl">Level 1</span></div>
-  <div class="pill"><span id="coins">0</span><span class="coin"></span></div>
-  <button class="mute" id="mute" aria-label="Sound on">🔊</button>
-</div>
-
-<div class="hint" id="hint"><span class="hand">👆</span>Drag to steer · tap to start</div>
-
-<div class="overlay" id="menu">
-  <div class="cards">
-    <button class="card" id="up-fire"><div class="t c-fire">FIRE RATE</div><div class="icon c-fire" aria-hidden="true">
-      <svg width="58" height="42" viewBox="0 0 58 42"><g fill="#ffd36b" stroke="#7a4b00" stroke-width="2"><path d="M8 30 L34 14 l6 2 -2 6 -26 16z"/><path d="M18 34 L44 18 l6 2 -2 6 -26 16z" opacity=".8"/></g><g stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"><path d="M2 26 l8-5"/><path d="M6 38 l8-5"/></g></svg>
-    </div><div class="lv c-fire"></div><div class="buy">UPGRADE<br><b><span class="cost"></span><span class="coin"></span></b></div></button>
-    <button class="card" id="up-dmg"><div class="t c-dmg">DAMAGE</div><div class="icon c-dmg" aria-hidden="true">
-      <svg width="60" height="44" viewBox="0 0 60 44"><path d="M6 10 h40 l6 4 v6 h-26 l-4 4 -2 14 h-12 l4-16 -6 -2z" fill="#dfe7f2" stroke="#1b2a4a" stroke-width="2.5" stroke-linejoin="round"/><path d="M50 6 l6-4 M52 12 l7 0 M50 18 l6 4" stroke="#ffd36b" stroke-width="3" stroke-linecap="round"/></svg>
-    </div><div class="lv c-dmg"></div><div class="buy">UPGRADE<br><b><span class="cost"></span><span class="coin"></span></b></div></button>
-    <button class="card" id="up-rev"><div class="t c-rev">COINS</div><div class="icon c-rev" aria-hidden="true" style="font: 400 26px var(--font-game); color:#fff; text-shadow: 0 2px 0 #8a5a00;"><span class="mult">x1</span></div><div class="lv c-rev"></div><div class="buy">UPGRADE<br><b><span class="cost"></span><span class="coin"></span></b></div></button>
+<div class="hud" id="hud">
+  <div class="left"><a class="home" id="homeLink" href="../../">← Apps</a><span class="lvl" id="lvl"></span></div>
+  <div class="right">
+    <div class="pill" id="goldPill"><span id="gold">0</span><span class="coin"></span></div>
+    <button class="iconbtn" id="pause" aria-label="Pause" hidden>❚❚</button>
+    <button class="iconbtn" id="mute" aria-label="Sound on">🔊</button>
   </div>
 </div>
-
-<div class="result" id="result" hidden>
-  <h2 id="rTitle">Level complete!</h2>
-  <p id="rText"></p>
-  <div class="big"><span id="rCoins">0</span><span class="coin"></span></div>
-  <div><button class="next" id="next">NEXT</button></div>
-</div>
+<div class="perkbar" id="perkbar"></div>
+<div class="hint" id="hint" hidden><span class="hand">👆</span>Drag to steer</div>
+<div class="screen" id="screen" hidden></div>
 
 <script>
 (() => {
   "use strict";
   // ================================================================ constants
-  const HALF_W = 3;          // bridge half width (world units)
-  const CAM_H = 6;           // camera height
-  const CAM_D = 5.5;         // camera distance behind the squad
-  const FAR = 70;            // draw distance
-  const SCROLL = 5.2;        // world speed toward the player (units/s)
-  const BULLET_SPEED = 42;
-  const BULLET_RANGE = 46;
-  const GATE_HITS = 3;       // hits per +1 on a gate (grows with the value)
-  const GATE_RANGE = 30;     // gates only take hits once this close
-  const MAX_SHOOTERS = 12;   // visible gunners; extra soldiers add damage
+  const BASE_HW = 3;         // standard bridge half width (world units)
+  const CAM_H = 6, CAM_D = 5.5;
+  const BASE_FAR = 70;
+  const SCROLL = 5.2;
+  const BULLET_SPEED = 42, BULLET_RANGE = 46;
+  const GATE_HITS = 3, GATE_RANGE = 30;
+  const MAX_SHOOTERS = 12;
+  const MAX_SQUAD = 400;     // hard cap so multiplier gates can't run away
+  const ANTES = 8;           // antes to win a run; endless continues after
+
+  // ================================================================ content
+  const RARITY = ["Common", "Uncommon", "Rare"];
+  const PERKS = {
+    rapid:   { name: "Rapid Fire",     icon: "⚡", r: 0, max: 6, desc: "+15% fire rate." },
+    heavy:   { name: "Heavy Rounds",   icon: "🔩", r: 0, max: 6, desc: "+25% bullet damage." },
+    reinf:   { name: "Reinforcements", icon: "🪖", r: 0, max: 6, desc: "+2 soldiers at the start of every level." },
+    tuner:   { name: "Gate Tuner",     icon: "🎯", r: 0, max: 4, desc: "Shooting a gate raises its number 35% faster." },
+    bounty:  { name: "Bounty",         icon: "💰", r: 0, max: 5, desc: "+25% gold from everything." },
+    plate:   { name: "Blast Plating",  icon: "🧱", r: 0, max: 4, desc: "Crashing into barriers costs 35% fewer soldiers." },
+    double:  { name: "Double Barrel",  icon: "🔫", r: 1, max: 2, desc: "Every shot fires one extra bullet." },
+    shield:  { name: "Riot Shields",   icon: "🔰", r: 1, max: 3, desc: "Block the first 4 enemy hits or arrows each level." },
+    multi:   { name: "Multiplier Gates", icon: "✖️", r: 1, max: 3, desc: "More gates become ×2 and ×3. Shoot ÷ gates to fix them." },
+    pierce:  { name: "Piercing",       icon: "➹", r: 1, max: 3, desc: "Bullets pass through one more enemy.", locked: true },
+    crit:    { name: "Critical Hits",  icon: "✴️", r: 1, max: 3, desc: "12% chance for a bullet to deal triple damage.", locked: true },
+    medic:   { name: "Field Medic",    icon: "⛑️", r: 1, max: 3, desc: "Regain a soldier every 5 s, up to your starting size.", locked: true },
+    recruit: { name: "Recruiter",      icon: "🤝", r: 1, max: 3, desc: "Defeated enemies have a 6% chance to join your squad.", locked: true },
+    exec:    { name: "Giant Slayer",   icon: "🗡️", r: 2, max: 3, desc: "+80% damage to bosses, elites and barriers." },
+    rockets: { name: "Rocket Pod",     icon: "🚀", r: 2, max: 3, desc: "Launches a rocket every 2.5 s that blasts a whole crowd.", locked: true },
+    wind:    { name: "Second Wind",    icon: "❤️", r: 2, max: 1, desc: "Once per run, revive with 6 soldiers when wiped out.", locked: true },
+    clone:   { name: "Cloning Vats",   icon: "🧬", r: 2, max: 2, desc: "Soldiers gained from gates and cages +50%.", locked: true },
+    overclock: { name: "Overclock",    icon: "🔥", r: 2, max: 3, desc: "+40% fire rate and +20% damage.", locked: true },
+    lucky:   { name: "Lucky Charm",    icon: "🍀", r: 2, max: 1, desc: "See 4 cards in every draft and get 15% off in the shop.", locked: true },
+  };
+  const PERK_UNLOCK_COST = { pierce: 4, crit: 4, medic: 6, recruit: 6, wind: 8, clone: 8, rockets: 10, overclock: 12, lucky: 12 };
+
+  const SQUADS = {
+    rookies:   { name: "Rookies",    icon: "🪖", cost: 0,  desc: "A plain squad of volunteers. No tricks.", perks: {} },
+    gunners:   { name: "Gunners",    icon: "🔫", cost: 6,  desc: "Start with Double Barrel, but one fewer soldier.", perks: { double: 1 }, start: -1 },
+    engineers: { name: "Engineers",  icon: "🛠️", cost: 8,  desc: "Start with 2× Gate Tuner and Multiplier Gates.", perks: { tuner: 2, multi: 1 } },
+    medics:    { name: "Medics",     icon: "⛑️", cost: 10, desc: "Start with Field Medic and Riot Shields.", perks: { medic: 1, shield: 1 } },
+    demo:      { name: "Demolition", icon: "🧨", cost: 14, desc: "Start with Rocket Pod and Giant Slayer. Guns fire 20% slower.", perks: { rockets: 1, exec: 1 }, fire: 0.8 },
+  };
+
+  const UPGRADES = {
+    vet:    { name: "Veterans",     icon: "🎖️", max: 5, cost: (l) => 3 + l * 3, desc: "+1 soldier at the start of every level." },
+    chest:  { name: "War Chest",    icon: "💼", max: 3, cost: (l) => 4 + l * 4, desc: "Start each run with +25 gold." },
+    reroll: { name: "Supply Lines", icon: "🔄", max: 2, cost: (l) => 6 + l * 6, desc: "+1 free reroll in every shop." },
+    scout:  { name: "Scouting",     icon: "🔭", max: 1, cost: () => 10,          desc: "The first draft of every ante shows an extra card." },
+  };
+
+  const MODS = {
+    armored: { name: "Armored", icon: "🛡️", desc: "Enemies have +60% health." },
+    swarm:   { name: "Swarm",   icon: "🐜", desc: "Twice as many enemies, each with 40% less health." },
+    fog:     { name: "Fog",     icon: "🌫️", desc: "You can only see half as far ahead." },
+    rush:    { name: "Rush",    icon: "💨", desc: "The bridge moves 35% faster." },
+    narrow:  { name: "Narrow",  icon: "↔️", desc: "The bridge is a third narrower." },
+    snipers: { name: "Snipers", icon: "🏹", desc: "Archers join every wave." },
+    toll:    { name: "Toll",    icon: "🚧", desc: "Barriers are twice as tough." },
+    frenzy:  { name: "Frenzy",  icon: "😤", desc: "Enemies charge 50% faster." },
+  };
+  const MOD_IDS = Object.keys(MODS);
+  const LEVEL_TYPES = ["Patrol", "Assault", "Boss"];
+  const LEVEL_DESC = [
+    "Gates, waves and barriers. Reach the end of the bridge.",
+    "A tougher stretch that ends with an elite guard.",
+    "The ante boss waits at the end. Watch for its ground slams.",
+  ];
 
   // ================================================================ save data
-  const SAVE_KEY = "bridge-blitz-v1";
-  const save = { level: 1, coins: 0, up: { fire: 0, dmg: 0, rev: 0 }, muted: false };
-  try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || "{}")); } catch (e) {}
-  save.up = Object.assign({ fire: 0, dmg: 0, rev: 0 }, save.up || {});
-  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
-
-  const UP = {
-    fire: { cost: (l) => Math.round(30 * Math.pow(1.45, l)) },
-    dmg: { cost: (l) => Math.round(30 * Math.pow(1.45, l)) },
-    rev: { cost: (l) => Math.round(25 * Math.pow(1.5, l)) },
+  const META_KEY = "bridge-blitz-meta-v2";
+  const save = {
+    medals: 0, unlocked: {}, upg: { vet: 0, chest: 0, reroll: 0, scout: 0 }, squads: { rookies: true },
+    stats: { runs: 0, wins: 0, bestAnte: 0, bestEndless: 0, bosses: 0, kills: 0, levels: 0, medalsEarned: 0 },
+    muted: false, run: null, migrated: 0,
   };
-  const fireInterval = () => 0.34 / (1 + 0.14 * save.up.fire);   // seconds between shots per gunner
-  const damage = () => 1 + 0.5 * save.up.dmg;
-  const revenue = () => 1 + 0.2 * save.up.rev;
+  let hadMeta = false;
+  try {
+    const raw = localStorage.getItem(META_KEY);
+    if (raw) {
+      hadMeta = true;
+      const s = JSON.parse(raw);
+      Object.assign(save, s);
+      save.unlocked = Object.assign({}, s.unlocked || {});
+      save.upg = Object.assign({ vet: 0, chest: 0, reroll: 0, scout: 0 }, s.upg || {});
+      save.squads = Object.assign({ rookies: true }, s.squads || {});
+      save.stats = Object.assign({ runs: 0, wins: 0, bestAnte: 0, bestEndless: 0, bosses: 0, kills: 0, levels: 0, medalsEarned: 0 }, s.stats || {});
+    }
+  } catch (e) {}
+  if (!hadMeta) {
+    // Reward progress from the old level-based version with starting medals.
+    try {
+      const old = JSON.parse(localStorage.getItem("bridge-blitz-v1") || "null");
+      if (old && old.level > 1) {
+        save.migrated = Math.min(30, Math.round((old.level - 1) * 1.5));
+        save.medals += save.migrated;
+        save.muted = !!old.muted;
+      }
+    } catch (e) {}
+  }
+  function persist() { try { localStorage.setItem(META_KEY, JSON.stringify(save)); } catch (e) {} }
+  persist();
+
+  const RUN = () => save.run;
+  const P = (id) => (save.run && save.run.perks[id]) || 0;
+  const isUnlocked = (id) => !PERKS[id].locked || !!save.unlocked[id];
+
+  // derived stats
+  const squadDef = () => SQUADS[(save.run && save.run.squad) || "rookies"] || SQUADS.rookies;
+  const fireInterval = () => 0.34 / ((1 + 0.15 * P("rapid") + 0.4 * P("overclock")) * (squadDef().fire || 1));
+  const damage = () => (1 + 0.25 * P("heavy")) * (1 + 0.2 * P("overclock"));
+  const bigMult = () => 1 + 0.8 * P("exec");
+  const goldMult = () => 1 + 0.25 * P("bounty");
+  const gateMult = () => 1 + 0.35 * P("tuner");
+  const critChance = () => Math.min(0.5, 0.12 * P("crit"));
+  const startCount = () => Math.max(1, 1 + 2 * P("reinf") + save.upg.vet + (squadDef().start || 0));
 
   // ================================================================ random
   let seed = 1;
   function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
   function rint(a, b) { return a + Math.floor(rnd() * (b - a + 1)); }
+  const mrand = (a) => a[Math.floor(Math.random() * a.length)];
+
+  // ================================================================ run structure
+  function difficulty(ante, lvl) {
+    let d = 1 + (ante - 1) * 1.15 + lvl * 0.4;
+    if (ante > ANTES) d += (ante - ANTES) * 1.1; // endless ramps harder
+    return d;
+  }
+  function modsFor(run, lvl) {
+    // Boss levels always carry the ante modifier. In endless, every level does, and bosses get a second one.
+    const m = [];
+    if (lvl === 2 || run.ante > ANTES) m.push(run.mod);
+    if (lvl === 2 && run.ante > ANTES && run.mod2) m.push(run.mod2);
+    return m;
+  }
+  function pickMod(exclude) {
+    const pool = MOD_IDS.filter((m) => !exclude.includes(m));
+    return mrand(pool);
+  }
+
+  function newRun(squadId) {
+    const sq = SQUADS[squadId];
+    save.run = {
+      squad: squadId, ante: 1, lvl: 0, endless: false, won: false,
+      gold: 25 * save.upg.chest, perks: Object.assign({}, sq.perks), windUsed: false,
+      kills: 0, levelsCleared: 0, bosses: 0, mod: pickMod([]), mod2: null,
+      seed: Math.floor(Math.random() * 1e9), phase: "intro", offer: null, shop: null, rerollsUsed: 0, freeRerolls: 0,
+      draftCount: 0,
+    };
+    save.stats.runs++;
+    persist();
+  }
 
   // ================================================================ level generation
-  function buildLevel(n) {
-    seed = 7919 * n + 13;
+  function buildLevel(run) {
+    const ante = run.ante, lvl = run.lvl;
+    const mods = modsFor(run, lvl);
+    const has = (m) => mods.includes(m);
+    seed = (run.seed + ante * 1009 + lvl * 97) >>> 0;
+    const d = difficulty(ante, lvl);
     const ev = [];
-    const len = 150 + Math.min(n, 12) * 14;
-    let z = 26;
-    const pattern = ["gate", "wave", "gate", "wave", "obstacle", "gate", "wave", "gate", "wave", "wave"];
-    let i = 0;
-    while (z < len - 20) {
-      const kind = pattern[i % pattern.length];
+    const len = 120 + Math.min(d, 14) * 6 + (lvl === 2 ? 15 : 0);
+    const templates = [
+      ["gate", "wave", "cage", "wave", "gate", "obstacle", "wave", "gate", "wave"],
+      ["wave", "gate", "wave", "archers", "gate", "wave", "obstacle", "wave", "gate"],
+      ["gate", "obstacle", "wave", "gate", "archers", "wave", "cage", "gate", "wave"],
+      ["wave", "wave", "gate", "cage", "archers", "wave", "gate", "obstacle", "wave"],
+      ["gate", "wave", "archers", "gate", "wave", "wave", "gate", "cage", "obstacle"],
+    ];
+    const pattern = templates[Math.floor(rnd() * templates.length)];
+    const swarm = has("swarm") ? 2 : 1;
+    const grow = Math.pow(1.19, d - 1);  // the ante ups: everything gets tougher exponentially
+    const hpMul = (has("armored") ? 1.6 : 1) * (has("swarm") ? 0.6 : 1) * grow;
+    const multChance = (ante >= 2 ? 0.1 : 0) + 0.18 * P("multi");
+    let z = 24, i = 0, firstGate = true;
+    if (pattern[0] !== "gate") pattern.unshift("gate");
+    while (z < len - 18) {
+      let kind = pattern[i % pattern.length];
+      if (kind === "archers" && d < 2 && !has("snipers")) kind = "wave";
       if (kind === "wave") {
-        const count = i < 2 ? 3 + Math.round(n * 0.8) : Math.min(70, 4 + Math.round(n * 2.2) + Math.round(i * 0.9));
-        ev.push({ kind, z, count, hp: 1 + (n - 1) * 0.6 + (i > 5 ? 0.5 : 0) });
-        z += 16 + Math.min(10, count * 0.18);
+        const count = Math.min(90, Math.round((i < 2 ? 2 + d * 1.2 : 3 + d * 3 + i) * swarm));
+        ev.push({ kind, z, count, hp: (0.8 + d * 0.55) * hpMul });
+        if (has("snipers") && i >= 2) ev.push({ kind: "archers", z: z + 4, count: 2 + Math.floor(d / 3), hp: (1.2 + d * 0.8) * hpMul });
+        z += 15 + Math.min(10, count * 0.15);
+      } else if (kind === "archers") {
+        ev.push({ kind, z, count: Math.min(7, 2 + Math.floor(d / 2.5)), hp: (1.2 + d * 0.8) * hpMul });
+        z += 14;
       } else if (kind === "gate") {
-        let bad = -(4 + rint(0, 3) + Math.round(n * 1.5));
-        let good = rnd() < 0.5 ? rint(1, 3) + Math.floor(n / 3) : -rint(1, 2 + Math.floor(n / 2));
-        if (i === 0) { bad = rint(1, 2); good = rint(4, 6) + Math.floor(n / 2); } // a friendly first gate
+        let bad = { m: false, v: -(3 + rint(0, 3) + Math.round(d * 1.8)) };
+        let good = rnd() < 0.5 ? { m: false, v: rint(1, 3) + Math.floor(d / 3) } : { m: false, v: -rint(1, 2 + Math.floor(d / 1.6)) };
+        if (firstGate) { bad = { m: false, v: rint(1, 2) }; good = { m: false, v: rint(3, 5) + Math.floor(d / 2) }; firstGate = false; }
+        if (rnd() < multChance) good = { m: true, v: rnd() < 0.15 + 0.1 * P("multi") ? 3 : 2 };
+        if (rnd() < multChance * 0.8) bad = { m: true, v: 0.5 };
         const leftBad = rnd() < 0.5;
         ev.push({ kind, z, left: leftBad ? bad : good, right: leftBad ? good : bad });
         z += 15;
+      } else if (kind === "cage") {
+        ev.push({ kind, z, x: (rnd() < 0.5 ? -1 : 1) * 0.5, hp: (12 + d * 6) * grow, reward: 2 + Math.floor(d * 0.7) + rint(0, 2) });
+        z += 13;
       } else {
-        ev.push({ kind, z, side: rnd() < 0.5 ? -1 : 1, hp: 25 + n * 18 });
+        ev.push({ kind, z, side: rnd() < 0.5 ? -1 : 1, hp: (20 + d * 12) * grow * (has("toll") ? 2 : 1) });
         z += 15;
       }
       i++;
     }
-    ev.push({ kind: "boss", z: Math.max(z + 10, len), hp: 60 + n * 45 });
-    return { n, events: ev, length: Math.max(z + 10, len) };
+    const endZ = Math.max(z + 10, len);
+    if (lvl === 1) ev.push({ kind: "boss", z: endZ, hp: (35 + d * 22) * grow * (has("armored") ? 1.3 : 1), elite: true });
+    if (lvl === 2) ev.push({ kind: "boss", z: endZ, hp: (70 + d * 36) * grow * (has("armored") ? 1.4 : 1), elite: false });
+    return { ante, lvl, d, mods, events: ev, length: endZ, type: lvl };
   }
 
   // ================================================================ game state
   const G = {
-    mode: "menu",            // menu | play | result
-    level: null, travelled: 0, nextEvent: 0,
-    squadX: 0, targetX: 0, count: 1,
-    enemies: [], gates: [], obstacles: [], boss: null, bullets: [], pops: [], coinsFly: [], dead: [],
-    fireClock: 0, earned: 0, kills: 0, time: 0, bossKillClock: 0, shake: 0,
-    result: null,
+    mode: "menu",            // menu | play | paused | between
+    L: null, travelled: 0, nextEvent: 0, hw: BASE_HW, far: BASE_FAR, scroll: SCROLL, frenzy: 1,
+    squadX: 0, targetX: 0, count: 1, startCount: 1, shields: 0,
+    enemies: [], gates: [], obstacles: [], cages: [], arrows: [], rockets: [], fx: [],
+    boss: null, bullets: [], pops: [], dead: [],
+    fireClock: 0, rocketClock: 0, medicClock: 0, earned: 0, kills: 0, time: 0, lt: 0, bossKillClock: 0, shake: 0,
+    clearing: false,
   };
 
-  function resetRun() {
-    G.level = buildLevel(save.level);
+  function resetWorld() {
     G.travelled = 0; G.nextEvent = 0;
-    G.squadX = 0; G.targetX = 0; G.count = 1;
-    G.enemies = []; G.gates = []; G.obstacles = []; G.boss = null; G.bullets = []; G.pops = []; G.coinsFly = []; G.dead = [];
-    G.fireClock = 0; G.earned = 0; G.kills = 0; G.time = 0; G.result = null; G.bossKillClock = 0;
-    // pre-spawn what's already visible
-    spawnUpTo(FAR);
+    G.squadX = 0; G.targetX = 0;
+    G.enemies = []; G.gates = []; G.obstacles = []; G.cages = []; G.arrows = []; G.rockets = []; G.fx = [];
+    G.boss = null; G.bullets = []; G.pops = []; G.dead = [];
+    G.fireClock = 0; G.rocketClock = 0; G.medicClock = 0; G.earned = 0; G.kills = 0; G.lt = 0; G.bossKillClock = 0; G.clearing = false;
+  }
+
+  function startLevel() {
+    const run = RUN();
+    resetWorld();
+    G.L = buildLevel(run);
+    const has = (m) => G.L.mods.includes(m);
+    G.hw = has("narrow") ? 2 : BASE_HW;
+    G.far = has("fog") ? 34 : BASE_FAR;
+    G.scroll = SCROLL * (has("rush") ? 1.35 : 1);
+    G.frenzy = has("frenzy") ? 1.5 : 1;
+    G.startCount = startCount();
+    G.count = G.startCount;
+    G.shields = 4 * P("shield");
+    run.phase = "playing";
+    persist();
+    spawnUpTo(G.far);
+    G.mode = "play";
+    hideScreen();
+    $("hint").hidden = !(run.ante === 1 && run.lvl === 0);
+    if (!$("hint").hidden) setTimeout(() => { $("hint").hidden = true; }, 3500);
+    refreshHud();
   }
 
   function squadRadius() { return Math.min(1.5, 0.18 + 0.16 * Math.sqrt(G.count)); }
 
   function spawnUpTo(horizon) {
-    const L = G.level;
+    const L = G.L;
     while (G.nextEvent < L.events.length && L.events[G.nextEvent].z - G.travelled <= horizon) {
       const e = L.events[G.nextEvent++];
       const z = e.z - G.travelled;
+      const hw = G.hw;
       if (e.kind === "wave") {
         for (let k = 0; k < e.count; k++) {
-          G.enemies.push({
-            x: (rnd() * 2 - 1) * (HALF_W - 0.4), z: z + rnd() * Math.min(12, 3 + e.count * 0.15),
-            hp: e.hp, maxHp: e.hp, speed: 1.3 + rnd() * 1.1, phase: rnd() * 6, run: false,
-          });
+          G.enemies.push({ x: (rnd() * 2 - 1) * (hw - 0.4), z: z + rnd() * Math.min(12, 3 + e.count * 0.15),
+            hp: e.hp, maxHp: e.hp, speed: (1.3 + rnd() * 1.1) * G.frenzy, phase: rnd() * 6, run: false });
+        }
+      } else if (e.kind === "archers") {
+        for (let k = 0; k < e.count; k++) {
+          G.enemies.push({ x: (e.count === 1 ? 0 : -1 + 2 * k / (e.count - 1)) * (hw - 0.5), z: z + rnd() * 2,
+            hp: e.hp, maxHp: e.hp, speed: 0, phase: rnd() * 6, run: false, archer: true,
+            stopZ: 12 + rnd() * 5, shoot: 1.2 + rnd() * 1.5 });
         }
       } else if (e.kind === "gate") {
-        G.gates.push({ z, left: e.left, right: e.right, lp: 0, rp: 0, used: false, flashL: 0, flashR: 0 });
+        const cap = (sd) => sd.m ? 5 : Math.max(sd.v, 0) + 3 + Math.round(G.L.d) + 2 * P("tuner");
+        G.gates.push({ z, left: Object.assign({ p: 0, cap: cap(e.left) }, e.left), right: Object.assign({ p: 0, cap: cap(e.right) }, e.right), used: false, flashL: 0, flashR: 0 });
       } else if (e.kind === "obstacle") {
-        G.obstacles.push({ z, x: e.side * HALF_W * 0.5, w: HALF_W * 0.5, hp: e.hp, maxHp: e.hp, flash: 0 });
+        G.obstacles.push({ z, x: e.side * hw * 0.5, w: hw * 0.5, hp: e.hp, maxHp: e.hp, flash: 0 });
+      } else if (e.kind === "cage") {
+        G.cages.push({ z, x: e.x * hw, hp: e.hp, maxHp: e.hp, reward: e.reward, flash: 0, open: false });
       } else if (e.kind === "boss") {
-        G.boss = { z, x: 0, hp: e.hp, maxHp: e.hp, flash: 0, phase: 0, arrived: false };
+        G.boss = { z, x: 0, hp: e.hp, maxHp: e.hp, flash: 0, phase: 0, elite: e.elite, slamClock: 0, slam: null, summoned: false };
       }
     }
   }
 
-  function addCoins(n, x, z) {
-    const v = Math.max(1, Math.round(n * revenue()));
+  // ================================================================ helpers
+  function pop(text, x, z, color, y) { G.pops.push({ x, y: y || 2.2, z, text, t: 0, color }); }
+  function addGold(n, x, z) {
+    const v = Math.max(1, Math.round(n * goldMult()));
+    RUN().gold += v;
     G.earned += v;
-    G.pops.push({ x, y: 1.6, z, text: "+" + v, t: 0, color: "#ffd84a" });
+    pop("+" + v, x, z, "#ffd84a", 1.6);
     sfx("coin");
+  }
+  function gainSoldiers(n, viaGate) {
+    if (n <= 0) return;
+    if (viaGate) n = Math.round(n * (1 + 0.5 * P("clone")));
+    n = Math.min(n, MAX_SQUAD - G.count);
+    if (n <= 0) { pop("MAX", G.squadX, 0.5, "#7fd3ff"); return; }
+    G.count += n;
+    sfx("gain");
+    pop("+" + n, G.squadX, 0.5, "#7fd3ff");
+  }
+  function killEnemy(e) {
+    e.hp = 0;
+    G.kills++;
+    G.dead.push({ x: e.x, z: e.z, t: 0, dir: rnd() < 0.5 ? -1 : 1, kind: "enemy" });
+    addGold(e.archer ? 3 : 1, e.x, e.z);
+    sfx("hit");
+    if (P("recruit") && G.count < MAX_SQUAD && Math.random() < 0.06 * P("recruit")) { G.count++; pop("+1 recruit", G.squadX, 0.5, "#7fd3ff"); }
+  }
+  const hitCost = () => 1 + Math.floor(Math.max(0, G.L.d - 1) / 2.5);
+  function hurt(n, blockable) {
+    if (blockable && G.shields > 0) {
+      G.shields--;
+      pop("BLOCK", G.squadX, 0.5, "#cfe8ff");
+      sfx("gate");
+      return;
+    }
+    loseSoldiers(n);
+  }
+  function hitBig(target, dmg) {
+    target.hp -= dmg * bigMult();
+    target.flash = 0.08;
+  }
+
+  const gateLabel = (s) => s.m ? (s.v >= 1 ? "×" + s.v : "÷" + Math.round(1 / s.v)) : (s.v > 0 ? "+" : "") + s.v;
+  const gateTone = (s) => s.m ? (s.v > 1 ? 1 : s.v < 1 ? -1 : 0) : Math.sign(s.v);
+  function gateCost(s) {
+    const base = s.m ? 12 + 5 * Math.max(s.v, 1 / s.v) : GATE_HITS + 0.6 * Math.abs(s.v);
+    return base / gateMult();
+  }
+  function gateBump(s) {
+    if (!s.m) { s.v = Math.min(s.cap || 99, s.v + 1); return; }
+    if (s.v < 1) { const div = Math.round(1 / s.v) - 1; s.v = div <= 1 ? 1 : 1 / div; }
+    else s.v = Math.min(5, s.v + 1);
+  }
+  function gateApply(s) {
+    const before = G.count;
+    if (!s.m) {
+      if (s.v > 0) gainSoldiers(s.v, true);
+      else if (s.v < 0) { pop(String(s.v), G.squadX, 0.5, "#ff6b6b"); loseSoldiers(-s.v); }
+      return;
+    }
+    const after = s.v >= 1 ? Math.floor(before * s.v) : Math.ceil(before * s.v);
+    // multipliers are strong early but capped so big squads don't explode
+    if (after > before) gainSoldiers(Math.min(after - before, Math.round(6 + 4 * G.L.d)), true);
+    else if (after < before) { pop(gateLabel(s), G.squadX, 0.5, "#ff6b6b"); loseSoldiers(before - after); }
   }
 
   // ================================================================ update
@@ -210,65 +463,147 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     G.pops = G.pops.filter((p) => p.t < 0.9);
     for (const d of G.dead) d.t += dt;
     G.dead = G.dead.filter((d) => d.t < 0.7);
+    for (const f of G.fx) f.t += dt;
+    G.fx = G.fx.filter((f) => f.t < 0.4);
     G.shake = Math.max(0, G.shake - dt * 3);
     if (G.mode !== "play") return;
+    G.lt += dt;
 
-    // scroll world unless the boss is in our face
     const bossClose = G.boss && G.boss.z < 7;
-    const move = bossClose ? 0 : SCROLL * dt;
+    const move = bossClose ? 0 : G.scroll * dt;
     G.travelled += move;
     for (const e of G.enemies) e.z -= move;
     for (const g of G.gates) g.z -= move;
     for (const o of G.obstacles) o.z -= move;
+    for (const c of G.cages) c.z -= move;
+    for (const a of G.arrows) a.z -= move;
     if (G.boss) G.boss.z -= move;
-    spawnUpTo(FAR);
+    spawnUpTo(G.far);
 
-    // steer
     const r = squadRadius();
-    G.targetX = Math.max(-HALF_W + r, Math.min(HALF_W - r, G.targetX));
+    const hw = G.hw;
+    G.targetX = Math.max(-hw + r, Math.min(hw - r, G.targetX));
     G.squadX += (G.targetX - G.squadX) * Math.min(1, dt * 14);
 
-    // enemies run toward the squad once close
+    // medic
+    if (P("medic")) {
+      G.medicClock += dt;
+      const every = 5 / (1 + 0.4 * (P("medic") - 1));
+      if (G.medicClock >= every) { G.medicClock = 0; if (G.count < G.startCount) { G.count++; pop("+1", G.squadX, 0.5, "#9dffb0"); } }
+    }
+
+    // enemies
     for (const e of G.enemies) {
       e.phase += dt * 10;
+      if (e.archer) {
+        if (e.z <= e.stopZ) {
+          e.hold = (e.hold || 0) + dt;
+          if (e.hold > 7) { e.archer = false; e.speed = 1.6 * G.frenzy; e.charged = true; continue; } // out of patience: charge
+          e.z += move; // hold position ahead of the squad
+          e.run = false;
+          e.shoot -= dt;
+          if (e.shoot <= 0 && e.hp > 0) {
+            e.shoot = 2.3 + Math.random() * 1.2;
+            const tx = G.squadX, dz = e.z - 0.3, dx = tx - e.x;
+            const dist = Math.hypot(dx, dz), sp = 11;
+            G.arrows.push({ x: e.x, z: e.z, vx: dx / dist * sp, vz: -dz / dist * sp });
+            sfx("bow");
+          }
+        }
+        continue;
+      }
       if (e.z < 30) {
         e.run = true;
         e.z -= e.speed * dt;
         const dx = G.squadX - e.x;
-        e.x += Math.sign(dx) * Math.min(Math.abs(dx), 1.1 * dt);
+        e.x += Math.sign(dx) * Math.min(Math.abs(dx), 1.1 * G.frenzy * dt);
       }
     }
+
+    // boss / elite
     if (G.boss) {
       const b = G.boss;
       b.phase += dt * 4;
       if (b.z < 22) b.z -= 0.9 * dt;
       b.x += (G.squadX - b.x) * Math.min(1, dt * 0.6);
+      if (!b.elite && b.z < 16 && b.hp > 0) {
+        if (b.slam) {
+          b.slam.t -= dt;
+          if (b.slam.t <= 0) {
+            const inZone = Math.abs(G.squadX - b.slam.x) < b.slam.w + r * 0.4;
+            G.shake = 0.9; sfx("boom"); vibrate(60);
+            G.fx.push({ x: b.slam.x, z: 0.5, t: 0, r: b.slam.w, slam: true });
+            if (inZone) {
+              const loss = Math.max(2, Math.round(G.count * 0.3));
+              pop("-" + loss, G.squadX, 0.5, "#ff6b6b");
+              loseSoldiers(loss);
+            }
+            b.slam = null;
+          }
+        } else {
+          b.slamClock += dt;
+          const every = Math.max(2, 3.6 - G.L.d * 0.08);
+          if (b.slamClock >= every) { b.slamClock = 0; b.slam = { x: G.squadX, w: Math.min(hw * 0.55, 1.2), t: 1.05, T: 1.05 }; }
+        }
+        if (!b.summoned && b.hp < b.maxHp * 0.5) {
+          b.summoned = true;
+          const n = 4 + Math.round(G.L.d);
+          for (let k = 0; k < n; k++) G.enemies.push({ x: b.x + (Math.random() * 2 - 1) * 1.5, z: b.z - 0.5 - Math.random(), hp: (0.8 + G.L.d * 0.55) * Math.pow(1.19, G.L.d - 1), maxHp: 1, speed: (1.6 + Math.random()) * G.frenzy, phase: Math.random() * 6, run: true });
+          pop("MINIONS!", b.x, b.z, "#ff8a8a", 3.5);
+        }
+      }
     }
 
     // shooting
     G.fireClock += dt;
     const shooters = Math.min(G.count, MAX_SHOOTERS);
-    const per = fireInterval() / shooters;
-    const bonus = Math.sqrt(G.count / shooters);
+    const per = fireInterval() / Math.max(1, shooters);
+    const bonus = Math.pow(G.count / Math.max(1, shooters), 0.4);
+    const barrels = 1 + P("double");
     let guard = 0;
-    while (G.fireClock >= per && guard++ < 40) {
+    while (G.count > 0 && G.fireClock >= per && guard++ < 40) {
       G.fireClock -= per;
       const slot = formation(Math.floor(rnd() * shooters));
-      G.bullets.push({ x: G.squadX + slot.x, z: 0.5 + slot.z, dmg: damage() * bonus, life: BULLET_RANGE / BULLET_SPEED });
+      for (let k = 0; k < barrels; k++) {
+        const crit = Math.random() < critChance();
+        const off = barrels > 1 ? (k - (barrels - 1) / 2) * 0.22 : 0;
+        G.bullets.push({ x: G.squadX + slot.x + off, z: 0.5 + slot.z, dmg: damage() * bonus * (crit ? 3 : 1), crit,
+          life: BULLET_RANGE / BULLET_SPEED, pierce: P("pierce"), last: null });
+      }
       sfx("shot");
     }
+    if (G.count <= 0) G.fireClock = 0;
+
+    // rockets
+    if (P("rockets")) {
+      G.rocketClock += dt;
+      const every = 2.5 / (1 + 0.5 * (P("rockets") - 1));
+      if (G.rocketClock >= every) {
+        const target = pickRocketTarget();
+        if (target) { G.rocketClock = 0; G.rockets.push({ x: G.squadX, z: 0.6, ref: target, tx: target.x, tz: target.z }); sfx("rocket"); }
+        else G.rocketClock = every;
+      }
+    }
+    for (const k of G.rockets) {
+      if (k.ref && (k.ref.hp > 0)) { k.tx = k.ref.x; k.tz = k.ref.z; }
+      const dx = k.tx - k.x, dz = k.tz - k.z, dist = Math.hypot(dx, dz), step = 24 * dt;
+      if (dist <= step + 0.3) { explode(k.tx, k.tz); k.done = true; }
+      else { k.x += dx / dist * step; k.z += dz / dist * step; }
+    }
+    G.rockets = G.rockets.filter((k) => !k.done);
 
     // bullets
     for (const b of G.bullets) {
       const z0 = b.z;
       b.z += BULLET_SPEED * dt;
       b.life -= dt;
-      // gates absorb bullets and count up
       for (const g of G.gates) {
         if (!g.used && g.z < GATE_RANGE && z0 <= g.z && b.z >= g.z) {
-          // diminishing returns: bigger numbers need more hits to grow
-          if (b.x < 0) { g.lp += 1 / (GATE_HITS + 0.6 * Math.abs(g.left)); if (g.lp >= 1) { g.lp -= 1; g.left += 1; } g.flashL = 0.12; }
-          else { g.rp += 1 / (GATE_HITS + 0.6 * Math.abs(g.right)); if (g.rp >= 1) { g.rp -= 1; g.right += 1; } g.flashR = 0.12; }
+          const left = b.x < 0;
+          const s = left ? g.left : g.right;
+          if (s.m ? s.v < 5 : s.v < (s.cap || 99)) s.p += 1 / gateCost(s);
+          if (s.p >= 1) { s.p -= 1; gateBump(s); }
+          if (left) g.flashL = 0.12; else g.flashR = 0.12;
           b.life = -1;
           sfx("gate");
           break;
@@ -277,42 +612,55 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       if (b.life < 0) continue;
       for (const o of G.obstacles) {
         if (o.hp > 0 && z0 <= o.z + 0.3 && b.z >= o.z - 0.3 && Math.abs(b.x - o.x) < o.w) {
-          o.hp -= b.dmg; o.flash = 0.08; b.life = -1;
-          if (o.hp <= 0) { addCoins(30 + save.level * 6, o.x, o.z); sfx("boom"); G.shake = 0.5; }
+          hitBig(o, b.dmg); b.life = -1;
+          if (o.hp <= 0) { addGold(8 + G.L.d * 2, o.x, o.z); sfx("boom"); G.shake = 0.5; }
+          break;
+        }
+      }
+      if (b.life < 0) continue;
+      for (const c of G.cages) {
+        if (!c.open && z0 <= c.z + 0.3 && b.z >= c.z - 0.3 && Math.abs(b.x - c.x) < 0.9) {
+          c.hp -= b.dmg; c.flash = 0.08; b.life = -1;
+          if (c.hp <= 0) { c.open = true; G.dead.push({ x: c.x, z: c.z, t: 0, dir: 1, kind: "cage" }); gainSoldiers(c.reward, true); sfx("win"); }
           break;
         }
       }
       if (b.life < 0) continue;
       if (G.boss && G.boss.hp > 0) {
-        const bo = G.boss;
-        if (z0 <= bo.z + 0.6 && b.z >= bo.z - 0.6 && Math.abs(b.x - bo.x) < 1.3) {
-          bo.hp -= b.dmg; bo.flash = 0.06; b.life = -1;
+        const bo = G.boss, wid = bo.elite ? 1 : 1.3;
+        if (z0 <= bo.z + 0.6 && b.z >= bo.z - 0.6 && Math.abs(b.x - bo.x) < wid) {
+          hitBig(bo, b.dmg); b.life = -1;
           if (bo.hp <= 0) bossDown();
           continue;
         }
       }
       for (const e of G.enemies) {
-        if (e.hp > 0 && z0 <= e.z + 0.25 && b.z >= e.z - 0.25 && Math.abs(b.x - e.x) < 0.38) {
-          e.hp -= b.dmg; b.life = -1;
-          if (e.hp <= 0) {
-            G.kills++;
-            G.dead.push({ x: e.x, z: e.z, t: 0, dir: rnd() < 0.5 ? -1 : 1, kind: "enemy" });
-            addCoins(4, e.x, e.z);
-            sfx("hit");
-          }
+        if (e.hp > 0 && e !== b.last && z0 <= e.z + 0.25 && b.z >= e.z - 0.25 && Math.abs(b.x - e.x) < 0.38) {
+          e.hp -= b.dmg;
+          if (e.hp <= 0) killEnemy(e);
+          if (b.pierce > 0) { b.pierce--; b.last = e; b.dmg *= 0.8; }
+          else b.life = -1;
           break;
         }
       }
     }
     G.bullets = G.bullets.filter((b) => b.life > 0);
 
+    // arrows
+    for (const a of G.arrows) {
+      a.x += a.vx * dt; a.z += a.vz * dt;
+      if (!a.done && a.z <= 0.6 && a.z > -0.6 && Math.abs(a.x - G.squadX) < r * 0.85 + 0.15) { a.done = true; hurt(hitCost(), true); }
+      if (a.z < -2) a.done = true;
+    }
+    G.arrows = G.arrows.filter((a) => !a.done);
+
     // enemies reaching the squad
     for (const e of G.enemies) {
-      if (e.hp <= 0) continue;
+      if (e.hp <= 0 || e.archer) continue;
       if (e.z <= 0.7 && e.z > -1.5 && Math.abs(e.x - G.squadX) < r + 0.35) {
         e.hp = 0;
         G.dead.push({ x: e.x, z: e.z, t: 0, dir: 1, kind: "enemy" });
-        loseSoldiers(1);
+        hurt(hitCost(), true);
       }
     }
     G.enemies = G.enemies.filter((e) => e.hp > 0 && e.z > -3);
@@ -320,36 +668,78 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     // gates
     for (const g of G.gates) {
       g.flashL = Math.max(0, g.flashL - dt); g.flashR = Math.max(0, g.flashR - dt);
-      if (!g.used && g.z <= 0) {
-        g.used = true;
-        const v = G.squadX < 0 ? g.left : g.right;
-        if (v > 0) { G.count += v; sfx("gain"); G.pops.push({ x: G.squadX, y: 2.2, z: 0.5, text: "+" + v, t: 0, color: "#7fd3ff" }); }
-        else if (v < 0) { G.pops.push({ x: G.squadX, y: 2.2, z: 0.5, text: String(v), t: 0, color: "#ff6b6b" }); loseSoldiers(-v); }
-      }
+      if (!g.used && g.z <= 0) { g.used = true; gateApply(G.squadX < 0 ? g.left : g.right); }
     }
     G.gates = G.gates.filter((g) => g.z > -3);
 
-    // obstacles crash into the squad
+    // barriers
     for (const o of G.obstacles) {
       o.flash = Math.max(0, o.flash - dt);
       if (o.hp > 0 && o.z <= 0.6 && Math.abs(G.squadX - o.x) < o.w + r * 0.6) {
-        const loss = Math.max(1, Math.ceil(o.hp / 12));
+        const loss = Math.max(1, Math.ceil(o.hp / 12 * Math.pow(0.65, P("plate"))));
         o.hp = 0;
         G.shake = 0.7;
         sfx("boom");
-        G.pops.push({ x: G.squadX, y: 2.2, z: 0.5, text: "-" + loss, t: 0, color: "#ff6b6b" });
+        pop("-" + loss, G.squadX, 0.5, "#ff6b6b");
         loseSoldiers(loss);
       }
     }
     G.obstacles = G.obstacles.filter((o) => o.hp > 0 && o.z > -3);
+    for (const c of G.cages) c.flash = Math.max(0, c.flash - dt);
+    G.cages = G.cages.filter((c) => !c.open && c.z > -3);
 
-    // boss attacks when it reaches the squad
+    // boss contact
     if (G.boss && G.boss.hp > 0) {
       G.boss.flash = Math.max(0, G.boss.flash - dt);
       if (G.boss.z <= 1.6) {
         G.boss.z = 1.6;
         G.bossKillClock += dt;
-        while (G.bossKillClock > 0.35 && G.mode === "play") { G.bossKillClock -= 0.35; G.shake = 0.4; loseSoldiers(1); }
+        const every = G.boss.elite ? 0.5 : 0.35;
+        while (G.bossKillClock > every && G.mode === "play") { G.bossKillClock -= every; G.shake = 0.4; loseSoldiers(1); }
+      }
+    }
+
+    // patrol ends at the end of the bridge
+    if (G.L.type === 0 && !G.clearing && G.travelled >= G.L.length) {
+      const ahead = G.enemies.some((e) => e.hp > 0 && e.z > -1);
+      if (!ahead) { G.clearing = true; setTimeout(levelClear, 500); }
+    }
+  }
+
+  function pickRocketTarget() {
+    let best = null, bestScore = -1;
+    for (const e of G.enemies) {
+      if (e.hp <= 0 || e.z < 2 || e.z > 34) continue;
+      let n = 0;
+      for (const f of G.enemies) if (f.hp > 0 && Math.abs(f.x - e.x) < 1.5 && Math.abs(f.z - e.z) < 1.5) n++;
+      const score = n * 10 - e.z * 0.1;
+      if (score > bestScore) { bestScore = score; best = e; }
+    }
+    if (best) return best;
+    if (G.boss && G.boss.hp > 0 && G.boss.z < 34) return G.boss;
+    for (const o of G.obstacles) if (o.hp > 0 && o.z > 2 && o.z < 34) return o;
+    for (const c of G.cages) if (!c.open && c.z > 2 && c.z < 34) return c;
+    return null;
+  }
+
+  function explode(x, z) {
+    const dmg = 7 * damage();
+    G.fx.push({ x, z, t: 0, r: 1.6 });
+    sfx("boom");
+    for (const e of G.enemies) {
+      if (e.hp > 0 && Math.hypot(e.x - x, e.z - z) < 1.6) { e.hp -= dmg; if (e.hp <= 0) killEnemy(e); }
+    }
+    if (G.boss && G.boss.hp > 0 && Math.hypot(G.boss.x - x, G.boss.z - z) < 2.4) { hitBig(G.boss, dmg); if (G.boss.hp <= 0) bossDown(); }
+    for (const o of G.obstacles) {
+      if (o.hp > 0 && Math.abs(o.x - x) < o.w + 1 && Math.abs(o.z - z) < 1.6) {
+        hitBig(o, dmg);
+        if (o.hp <= 0) { addGold(8 + G.L.d * 2, o.x, o.z); G.shake = 0.5; }
+      }
+    }
+    for (const c of G.cages) {
+      if (!c.open && Math.abs(c.x - x) < 1.6 && Math.abs(c.z - z) < 1.6) {
+        c.hp -= dmg;
+        if (c.hp <= 0) { c.open = true; gainSoldiers(c.reward, true); }
       }
     }
   }
@@ -363,30 +753,165 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     }
     vibrate(30);
     sfx("hurt");
-    if (G.count <= 0) endRun(false);
+    if (G.count <= 0 && G.mode === "play") {
+      const run = RUN();
+      if (P("wind") && !run.windUsed) {
+        run.windUsed = true;
+        G.count = 6;
+        pop("SECOND WIND!", G.squadX, 0.5, "#ff8ab8", 2.8);
+        sfx("win");
+        for (const e of G.enemies) if (e.z < 5 && !e.archer) e.hp = 0;
+        if (G.boss && G.boss.z < 5) G.boss.z = 7;
+        G.arrows = [];
+        return;
+      }
+      runLost();
+    }
   }
 
   function bossDown() {
     const b = G.boss;
-    G.dead.push({ x: b.x, z: b.z, t: 0, dir: 1, kind: "boss" });
-    addCoins(60 + save.level * 15, b.x, b.z);
+    G.dead.push({ x: b.x, z: b.z, t: 0, dir: 1, kind: "boss", elite: b.elite });
+    addGold((b.elite ? 15 : 30) + G.L.d * (b.elite ? 3 : 6), b.x, b.z);
     G.shake = 1;
     sfx("boom");
     G.boss = null;
-    setTimeout(() => endRun(true), 700);
+    G.clearing = true;
+    // the squad is safe once the big one is down
+    for (const e of G.enemies) if (e.hp > 0) { e.hp = 0; G.dead.push({ x: e.x, z: e.z, t: 0, dir: 1, kind: "enemy" }); }
+    G.arrows = [];
+    setTimeout(levelClear, 800);
   }
 
-  function endRun(won) {
+  // ================================================================ run flow
+  function levelClear() {
     if (G.mode !== "play") return;
-    G.mode = "result";
-    if (won) G.earned += Math.round((20 + save.level * 10) * revenue());
-    G.result = { won, earned: G.earned, level: save.level };
-    save.coins += G.earned;
-    if (won) save.level += 1;
+    const run = RUN();
+    G.mode = "between";
+    const d = G.L.d;
+    run.gold += Math.round((8 + d * 3) * goldMult());
+    run.kills += G.kills;
+    run.levelsCleared++;
+    save.stats.levels++;
+    save.stats.kills += G.kills;
+    const wasBoss = run.lvl === 2;
+    if (wasBoss) { run.bosses++; save.stats.bosses++; }
+    if (run.endless) save.stats.bestEndless = Math.max(save.stats.bestEndless, run.ante + (wasBoss ? 1 : 0));
+    save.stats.bestAnte = Math.max(save.stats.bestAnte, Math.min(ANTES, run.ante));
+    sfx("win");
+    vibrate([40, 60, 40]);
+    if (wasBoss && run.ante === ANTES && !run.won) {
+      run.won = true;
+      save.stats.wins++;
+      run.phase = "victory";
+    } else {
+      makeDraft(wasBoss);
+      run.phase = "draft";
+    }
     persist();
-    sfx(won ? "win" : "lose");
-    vibrate(won ? [40, 60, 40] : 200);
-    showResult();
+    refreshHud();
+    showPhase();
+  }
+
+  function runLost() {
+    G.mode = "between";
+    const run = RUN();
+    run.kills += G.kills;
+    save.stats.kills += G.kills;
+    sfx("lose");
+    vibrate(200);
+    setTimeout(() => endRun("lost"), 900);
+  }
+
+  function medalsFor(run) {
+    return run.levelsCleared + 2 * run.bosses + (run.won ? 5 : 0) + (run.endless ? Math.max(0, run.ante - ANTES - 1) * 2 : 0);
+  }
+
+  function endRun(how) {
+    const run = RUN();
+    if (!run) return;
+    const medals = medalsFor(run);
+    save.medals += medals;
+    save.stats.medalsEarned += medals;
+    const summary = { how, medals, run: JSON.parse(JSON.stringify(run)), progress: G.L ? Math.round(100 * Math.min(1, G.travelled / G.L.length)) : 0 };
+    save.run = null;
+    persist();
+    G.mode = "menu";
+    refreshHud();
+    screenOver(summary);
+  }
+
+  function rarityWeights(afterBoss) { return afterBoss ? [30, 45, 25] : [62, 30, 8]; }
+
+  function pickPerks(n, weights) {
+    const pool = Object.keys(PERKS).filter((id) => isUnlocked(id) && P(id) < PERKS[id].max);
+    const out = [];
+    while (out.length < n && pool.length) {
+      let total = 0;
+      for (const id of pool) total += weights[PERKS[id].r];
+      let x = Math.random() * total, chosen = pool[0];
+      for (const id of pool) { x -= weights[PERKS[id].r]; if (x <= 0) { chosen = id; break; } }
+      out.push(chosen);
+      pool.splice(pool.indexOf(chosen), 1);
+    }
+    return out;
+  }
+
+  function makeDraft(afterBoss) {
+    const run = RUN();
+    let n = 3 + (P("lucky") ? 1 : 0);
+    if (run.lvl === 0 && save.upg.scout) n++;
+    run.offer = pickPerks(n, rarityWeights(afterBoss));
+  }
+
+  function shopPrice(id, ante) {
+    const base = [40, 70, 115][PERKS[id].r];
+    const p = base * (1 + 0.15 * (ante - 1)) * (P("lucky") ? 0.85 : 1);
+    return Math.round(p / 5) * 5;
+  }
+  function makeShop() {
+    const run = RUN();
+    const ids = pickPerks(4, [45, 38, 17]);
+    run.shop = ids.map((id) => ({ id, price: shopPrice(id, run.ante), sold: false }));
+  }
+  function rerollCost() { const run = RUN(); return run.freeRerolls > 0 ? 0 : 10 + 5 * run.rerollsUsed; }
+
+  function advanceAfterDraft() {
+    const run = RUN();
+    run.offer = null;
+    if (run.lvl === 2) {
+      run.phase = "shop";
+      run.rerollsUsed = 0;
+      run.freeRerolls = save.upg.reroll;
+      makeShop();
+    } else {
+      run.lvl++;
+      run.phase = "intro";
+    }
+    persist();
+    showPhase();
+  }
+
+  function advanceAfterShop() {
+    const run = RUN();
+    run.shop = null;
+    const prev = [run.mod, run.mod2].filter(Boolean);
+    run.ante++;
+    run.lvl = 0;
+    run.mod = pickMod(prev);
+    run.mod2 = run.ante > ANTES ? pickMod(prev.concat([run.mod])) : null;
+    run.phase = "intro";
+    persist();
+    showPhase();
+  }
+
+  function showPhase() {
+    const run = RUN();
+    if (!run) { screenTitle(); return; }
+    if (run.phase === "draft") screenDraft();
+    else if (run.phase === "shop") screenShop();
+    else if (run.phase === "victory") screenVictory();
+    else { run.phase = "intro"; screenIntro(); }
   }
 
   // squad layout: rings around the leader
@@ -404,24 +929,22 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   // ================================================================ rendering
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d");
-  let W = 0, H = 0, DPR = 1, F = 1, HY = 0, CX = 0;
+  let W = 0, H = 0, DPR = 1, F = 1, HY = 0, CX = 0, barY = 54;
   function resize() {
     DPR = Math.min(2, window.devicePixelRatio || 1);
     W = window.innerWidth; H = window.innerHeight;
     canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const playW = Math.min(W, H * 0.62);
-    F = (0.56 * playW) * CAM_D / HALF_W;
+    F = (0.56 * playW) * CAM_D / BASE_HW;
     const groundY = H * 0.74;
     HY = groundY - CAM_H * F / CAM_D;
-    if (HY < H * 0.12) { // very wide screens: keep the horizon on screen
-      HY = H * 0.12;
-      F = (groundY - HY) * CAM_D / CAM_H;
-    }
+    if (HY < H * 0.12) { HY = H * 0.12; F = (groundY - HY) * CAM_D / CAM_H; }
     CX = W / 2;
+    const hud = document.getElementById("hud");
+    barY = hud ? hud.getBoundingClientRect().bottom + 10 : 54;
   }
   window.addEventListener("resize", resize);
-  resize();
 
   let camX = 0;
   function proj(x, y, z) {
@@ -434,50 +957,52 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function drawWorld() {
     camX += (G.squadX * 0.35 - camX) * 0.15;
     const shake = G.shake > 0 ? (Math.random() - 0.5) * G.shake * 8 : 0;
+    const HW = G.hw, FAR = G.far;
+    const drawFar = BASE_FAR;
     ctx.save();
     ctx.translate(shake, shake * 0.5);
-    // sky
     const sky = ctx.createLinearGradient(0, 0, 0, HY + 10);
     sky.addColorStop(0, "#8fd0f5"); sky.addColorStop(1, "#d8f0fb");
     ctx.fillStyle = sky; ctx.fillRect(-20, -20, W + 40, HY + 30);
-    // sea
     const sea = ctx.createLinearGradient(0, HY, 0, H);
     sea.addColorStop(0, "#5fb8d9"); sea.addColorStop(1, "#1f8fc0");
     ctx.fillStyle = sea; ctx.fillRect(-20, HY, W + 40, H - HY + 20);
-    // sea sparkles
     ctx.fillStyle = "rgba(255,255,255,0.18)";
     for (let k = 0; k < 40; k++) {
-      const zz = ((k * 7.3 - G.travelled * 0.8) % FAR + FAR) % FAR;
-      const xx = (k % 2 ? 1 : -1) * (HALF_W + 2 + (k * 13 % 17));
+      const zz = ((k * 7.3 - G.travelled * 0.8) % drawFar + drawFar) % drawFar;
+      const xx = (k % 2 ? 1 : -1) * (HW + 2 + (k * 13 % 17));
       const p = proj(xx, 0, zz);
       if (p) ctx.fillRect(p.x - p.s * 0.6, p.y, p.s * 1.2, Math.max(1, p.s * 0.06));
     }
-    // bridge deck
-    const a = proj(-HALF_W, 0, -2), b = proj(HALF_W, 0, -2), c2 = proj(HALF_W, 0, FAR), d2 = proj(-HALF_W, 0, FAR);
     const rail = 0.35;
-    const ra = proj(-HALF_W - rail, 0, -2), rb = proj(HALF_W + rail, 0, -2), rc = proj(HALF_W + rail, 0, FAR), rd = proj(-HALF_W - rail, 0, FAR);
     ctx.fillStyle = "#6f7378";
-    poly([ra, rb, rc, rd]);
+    poly([proj(-HW - rail, 0, -2), proj(HW + rail, 0, -2), proj(HW + rail, 0, drawFar), proj(-HW - rail, 0, drawFar)]);
     ctx.fillStyle = "#9a9ea3";
-    poly([a, b, c2, d2]);
-    // deck texture lines that scroll
+    poly([proj(-HW, 0, -2), proj(HW, 0, -2), proj(HW, 0, drawFar), proj(-HW, 0, drawFar)]);
     ctx.strokeStyle = "rgba(0,0,0,0.06)";
     ctx.lineWidth = 1;
-    for (let zz = -(G.travelled % 3); zz < FAR; zz += 3) {
-      const l = proj(-HALF_W, 0, zz), rr = proj(HALF_W, 0, zz);
+    for (let zz = -(G.travelled % 3); zz < drawFar; zz += 3) {
+      const l = proj(-HW, 0, zz), rr = proj(HW, 0, zz);
       if (!l || !rr) continue;
       ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(rr.x, rr.y); ctx.stroke();
     }
-    // side kerbs
     ctx.fillStyle = "#c9ccd0";
-    poly([proj(-HALF_W, 0, -2), proj(-HALF_W + 0.12, 0, -2), proj(-HALF_W + 0.12, 0, FAR), proj(-HALF_W, 0, FAR)]);
-    poly([proj(HALF_W - 0.12, 0, -2), proj(HALF_W, 0, -2), proj(HALF_W, 0, FAR), proj(HALF_W - 0.12, 0, FAR)]);
+    poly([proj(-HW, 0, -2), proj(-HW + 0.12, 0, -2), proj(-HW + 0.12, 0, drawFar), proj(-HW, 0, drawFar)]);
+    poly([proj(HW - 0.12, 0, -2), proj(HW, 0, -2), proj(HW, 0, drawFar), proj(HW - 0.12, 0, drawFar)]);
 
-    // collect drawables
+    // boss slam warning
+    if (G.boss && G.boss.slam) {
+      const s = G.boss.slam;
+      const k = 1 - s.t / s.T;
+      ctx.fillStyle = `rgba(255,40,40,${0.18 + 0.35 * k + 0.15 * Math.sin(G.time * 30)})`;
+      poly([proj(s.x - s.w, 0.01, -1), proj(s.x + s.w, 0.01, -1), proj(s.x + s.w, 0.01, G.boss.z), proj(s.x - s.w, 0.01, G.boss.z)]);
+    }
+
     const items = [];
     for (const g of G.gates) items.push({ z: g.z, draw: () => drawGate(g) });
     for (const o of G.obstacles) items.push({ z: o.z, draw: () => drawObstacle(o) });
-    for (const e of G.enemies) items.push({ z: e.z, draw: () => drawPerson(e.x, e.z, 1, "enemy", e.phase, e.run) });
+    for (const c of G.cages) items.push({ z: c.z, draw: () => drawCage(c) });
+    for (const e of G.enemies) items.push({ z: e.z, draw: () => drawPerson(e.x, e.z, 1, e.archer ? "archer" : "enemy", e.phase, e.run) });
     if (G.boss) items.push({ z: G.boss.z, draw: () => drawBoss(G.boss) });
     const shown = Math.min(G.count, 60);
     for (let i = 0; i < shown; i++) {
@@ -486,30 +1011,46 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     }
     for (const d of G.dead) items.push({ z: d.z, draw: () => drawDead(d) });
     for (const bl of G.bullets) items.push({ z: bl.z, draw: () => drawBullet(bl) });
+    for (const a of G.arrows) items.push({ z: a.z, draw: () => drawArrow(a) });
+    for (const k of G.rockets) items.push({ z: k.z, draw: () => drawRocket(k) });
+    for (const f of G.fx) items.push({ z: f.z, draw: () => drawFx(f) });
     items.sort((p, q) => q.z - p.z);
-    for (const it of items) if (it.z < FAR && it.z > -CAM_D + 0.6) it.draw();
+    for (const it of items) if (it.z < FAR + 14 && it.z > -CAM_D + 0.6) it.draw();
 
-    // squad count bubble
-    if (G.mode !== "result" && G.count > 0) {
-      const p = proj(G.squadX, 1.6 + squadRadius() * 0.5, 0);
-      if (p) label(String(G.count), p.x, p.y - 10, 22, "#fff", "#1b2a4a");
+    // fog
+    if (FAR < BASE_FAR) {
+      const near = proj(0, 0, FAR * 0.45), farP = proj(0, 0, FAR);
+      if (near && farP) {
+        const fog = ctx.createLinearGradient(0, near.y, 0, farP.y - 30);
+        fog.addColorStop(0, "rgba(214,226,232,0)");
+        fog.addColorStop(1, "rgba(214,226,232,0.97)");
+        ctx.fillStyle = fog;
+        ctx.fillRect(-20, HY - 40, W + 40, near.y - HY + 40);
+      }
     }
-    // floating numbers
-    for (const pop of G.pops) {
-      const p = proj(pop.x, pop.y + pop.t * 1.2, pop.z);
+
+    if (G.mode !== "between" && G.count > 0 && G.L) {
+      const p = proj(G.squadX, 1.6 + squadRadius() * 0.5, 0);
+      if (p) {
+        label(String(G.count), p.x, p.y - 10, 22, "#fff", "#1b2a4a");
+        if (G.shields > 0) label("🔰" + G.shields, p.x, p.y - 34, 14, "#cfe8ff", "#1b2a4a");
+      }
+    }
+    for (const pp of G.pops) {
+      const p = proj(pp.x, pp.y + pp.t * 1.2, pp.z);
       if (!p) continue;
-      ctx.globalAlpha = Math.max(0, 1 - pop.t / 0.9);
-      label(pop.text, p.x, p.y, Math.max(14, Math.min(34, p.s * 0.55)), pop.color, "#1b2a4a");
+      ctx.globalAlpha = Math.max(0, 1 - pp.t / 0.9);
+      label(pp.text, p.x, p.y, Math.max(14, Math.min(34, p.s * 0.55)), pp.color, "#1b2a4a");
       ctx.globalAlpha = 1;
     }
     ctx.restore();
 
-    // progress bar
-    if (G.level && G.mode !== "menu") {
-      const w = Math.min(220, W * 0.5), x = (W - w) / 2, y = 54 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sat")) || 0);
-      const prog = Math.min(1, G.travelled / Math.max(1, G.level.length - 6));
+    if (G.L && (G.mode === "play" || G.mode === "paused")) {
+      const w = Math.min(220, W * 0.5), x = (W - w) / 2, y = barY;
+      const prog = Math.min(1, G.travelled / Math.max(1, G.L.length - 6));
       ctx.fillStyle = "rgba(27,42,74,0.45)"; roundRect(x, y, w, 8, 4); ctx.fill();
       ctx.fillStyle = "#ffffff"; roundRect(x, y, Math.max(8, w * prog), 8, 4); ctx.fill();
+      if (G.L.type > 0) label(G.L.type === 2 ? "☠" : "★", x + w + 12, y + 4, 16, "#fff", "#1b2a4a");
     }
   }
 
@@ -533,6 +1074,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   const LOOK = {
     soldier: { helmet: "#2f8cff", shirt: "#bff0e6", pants: "#2a7de1", skin: "#f1c7a3" },
     enemy: { helmet: "#e02b2b", shirt: "#f0c3a5", pants: "#d62828", skin: "#f0c3a5" },
+    archer: { helmet: "#8e44ad", shirt: "#e9d5f5", pants: "#6c3483", skin: "#f0c3a5" },
+    elite: { helmet: "#ffb000", shirt: "#3a3f4a", pants: "#24272e", skin: "#e8b48f" },
+    boss: { helmet: "#e02b2b", shirt: "#f0c3a5", pants: "#b51f1f", skin: "#f0c3a5" },
   };
   function drawPerson(x, z, scale, kind, phase, running) {
     const base = proj(x, 0, z);
@@ -541,19 +1085,15 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const L = LOOK[kind];
     const h = s * 0.95;
     const swing = running ? Math.sin(phase) * s * 0.12 : 0;
-    // shadow
     ctx.fillStyle = "rgba(0,0,0,0.18)";
     ctx.beginPath(); ctx.ellipse(base.x, base.y, s * 0.26, s * 0.08, 0, 0, Math.PI * 2); ctx.fill();
-    // legs
     ctx.strokeStyle = L.pants; ctx.lineCap = "round"; ctx.lineWidth = Math.max(1.5, s * 0.12);
     ctx.beginPath();
     ctx.moveTo(base.x - s * 0.07, base.y - h * 0.42); ctx.lineTo(base.x - s * 0.08 + swing, base.y - s * 0.02);
     ctx.moveTo(base.x + s * 0.07, base.y - h * 0.42); ctx.lineTo(base.x + s * 0.08 - swing, base.y - s * 0.02);
     ctx.stroke();
-    // body
     ctx.fillStyle = L.shirt;
     roundRect(base.x - s * 0.17, base.y - h * 0.8, s * 0.34, h * 0.42, s * 0.08); ctx.fill();
-    // arms + gun / reaching arms
     ctx.strokeStyle = L.skin; ctx.lineWidth = Math.max(1.2, s * 0.09);
     ctx.beginPath();
     if (kind === "soldier") {
@@ -562,12 +1102,17 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       ctx.stroke();
       ctx.fillStyle = "#2b2f36";
       ctx.fillRect(base.x - s * 0.03, base.y - h * 0.74, s * 0.07, s * 0.22);
+    } else if (kind === "archer") {
+      ctx.moveTo(base.x - s * 0.15, base.y - h * 0.72); ctx.lineTo(base.x - s * 0.05, base.y - h * 0.6);
+      ctx.moveTo(base.x + s * 0.15, base.y - h * 0.72); ctx.lineTo(base.x + s * 0.05, base.y - h * 0.6);
+      ctx.stroke();
+      ctx.strokeStyle = "#7a4b1e"; ctx.lineWidth = Math.max(1, s * 0.05);
+      ctx.beginPath(); ctx.arc(base.x, base.y - h * 0.62, s * 0.22, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
     } else {
       ctx.moveTo(base.x - s * 0.15, base.y - h * 0.74); ctx.lineTo(base.x - s * 0.2, base.y - h * 0.5 - swing * 0.5);
       ctx.moveTo(base.x + s * 0.15, base.y - h * 0.74); ctx.lineTo(base.x + s * 0.2, base.y - h * 0.5 + swing * 0.5);
       ctx.stroke();
     }
-    // head + helmet
     ctx.fillStyle = L.skin;
     ctx.beginPath(); ctx.arc(base.x, base.y - h * 0.88, s * 0.12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = L.helmet;
@@ -580,49 +1125,78 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const z = d.z + t * (d.kind === "soldier" ? -1 : 2.5);
     const base = proj(d.x + d.dir * t * 0.8, t * 2 - t * t * 3, z);
     if (!base) return;
-    const sc = d.kind === "boss" ? 2.6 : 1;
+    const sc = d.kind === "boss" ? (d.elite ? 2 : 2.6) : 1;
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - t / 0.7);
     ctx.translate(base.x, base.y);
     ctx.rotate(d.dir * t * 5);
     const s = base.s * sc;
-    ctx.fillStyle = d.kind === "soldier" ? "#bff0e6" : "#e8e2da";
-    roundRect(-s * 0.17, -s * 0.7, s * 0.34, s * 0.5, s * 0.08); ctx.fill();
-    ctx.beginPath(); ctx.arc(0, -s * 0.82, s * 0.13, 0, Math.PI * 2); ctx.fill();
+    if (d.kind === "cage") {
+      ctx.strokeStyle = "#c9a227"; ctx.lineWidth = Math.max(2, s * 0.06);
+      for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(k * s * 0.15, 0); ctx.lineTo(k * s * 0.15 + k * t * s, -s * 1.2); ctx.stroke(); }
+    } else {
+      ctx.fillStyle = d.kind === "soldier" ? "#bff0e6" : "#e8e2da";
+      roundRect(-s * 0.17, -s * 0.7, s * 0.34, s * 0.5, s * 0.08); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -s * 0.82, s * 0.13, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
 
   function drawBullet(b) {
     const p = proj(b.x, 0.55, b.z), q = proj(b.x, 0.55, b.z - 1.2);
     if (!p || !q) return;
-    ctx.strokeStyle = "rgba(220,245,255,0.95)"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(2, p.s * 0.09);
+    ctx.strokeStyle = b.crit ? "rgba(255,214,90,0.98)" : "rgba(220,245,255,0.95)"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(2, p.s * (b.crit ? 0.13 : 0.09));
     ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+  }
+  function drawArrow(a) {
+    const sp = Math.hypot(a.vx, a.vz) || 1;
+    const p = proj(a.x, 0.9, a.z), q = proj(a.x - a.vx / sp * 0.9, 0.9, a.z - a.vz / sp * 0.9);
+    if (!p || !q) return;
+    ctx.strokeStyle = "#4a2a0a"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(1.5, p.s * 0.05);
+    ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    ctx.fillStyle = "#d8d8d8";
+    ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2, p.s * 0.05), 0, Math.PI * 2); ctx.fill();
+    const g = proj(a.x, 0, a.z);
+    if (g) { ctx.fillStyle = "rgba(0,0,0,0.15)"; ctx.beginPath(); ctx.ellipse(g.x, g.y, p.s * 0.12, p.s * 0.04, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+  function drawRocket(k) {
+    const p = proj(k.x, 1.2, k.z);
+    if (!p) return;
+    ctx.fillStyle = "rgba(255,160,60,0.5)";
+    ctx.beginPath(); ctx.arc(p.x, p.y + p.s * 0.1, Math.max(3, p.s * 0.16), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ff6a2a";
+    ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, p.s * 0.09), 0, Math.PI * 2); ctx.fill();
+  }
+  function drawFx(f) {
+    const p = proj(f.x, 0.3, f.z);
+    if (!p) return;
+    const k = f.t / 0.4;
+    ctx.globalAlpha = Math.max(0, 1 - k);
+    ctx.fillStyle = f.slam ? "#ff3b3b" : "#ffb347";
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * f.r * (0.4 + k), p.s * f.r * 0.35 * (0.4 + k), 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   function drawGate(g) {
-    const halves = [[-HALF_W, 0, g.left, g.flashL], [0, HALF_W, g.right, g.flashR]];
-    for (const [x0, x1, v, fl] of halves) {
-      const good = v > 0;
-      const col = good ? "47,170,255" : "236,52,64";
-      // tinted floor zone
+    const halves = [[-G.hw, 0, g.left, g.flashL], [0, G.hw, g.right, g.flashR]];
+    for (const [x0, x1, s, fl] of halves) {
+      const tone = gateTone(s);
+      const col = tone > 0 ? (s.m ? "40,200,140" : "47,170,255") : tone < 0 ? "236,52,64" : "150,155,165";
       ctx.fillStyle = `rgba(${col},${g.used ? 0.12 : 0.28})`;
       poly([proj(x0, 0, g.z), proj(x1, 0, g.z), proj(x1, 0, g.z + 1.6), proj(x0, 0, g.z + 1.6)]);
-      // panel
       ctx.fillStyle = `rgba(${col},${g.used ? 0.15 : 0.42 + fl * 2})`;
       poly([proj(x0, 0, g.z), proj(x1, 0, g.z), proj(x1, 1.5, g.z), proj(x0, 1.5, g.z)]);
-      // posts
       const pl = proj(x0 + 0.05, 1.6, g.z), plb = proj(x0 + 0.05, 0, g.z);
       if (pl && plb) { ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = Math.max(2, pl.s * 0.08); ctx.beginPath(); ctx.moveTo(plb.x, plb.y); ctx.lineTo(pl.x, pl.y); ctx.stroke(); }
       if (!g.used) {
         const c = proj((x0 + x1) / 2, 0.9, g.z);
-        if (c) label((v > 0 ? "+" : "") + v, c.x, c.y, Math.max(12, c.s * (fl > 0 ? 0.95 : 0.85)), "#fff", good ? "#0c4f8a" : "#8a0c16");
+        if (c) label(gateLabel(s), c.x, c.y, Math.max(12, c.s * (fl > 0 ? 0.95 : 0.85)), "#fff", tone > 0 ? "#0c4f8a" : tone < 0 ? "#8a0c16" : "#444");
       }
     }
   }
 
   function drawObstacle(o) {
-    const n = 4;
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < 4; k++) {
       const p = proj(o.x, 0.25 + k * 0.42, o.z);
       if (!p) return;
       ctx.fillStyle = o.flash > 0 ? "#555" : (k % 2 ? "#2b2d31" : "#1f2023");
@@ -637,19 +1211,41 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     }
   }
 
+  function drawCage(c) {
+    const b = proj(c.x, 0, c.z), t = proj(c.x, 1.7, c.z);
+    if (!b || !t) return;
+    const w = b.s * 0.8;
+    // prisoners
+    for (let k = -1; k <= 1; k++) drawPerson(c.x + k * 0.32, c.z + 0.05, 0.85, "soldier", 0, false);
+    ctx.strokeStyle = c.flash > 0 ? "#fff6c2" : "#c9a227";
+    ctx.lineWidth = Math.max(2, b.s * 0.06);
+    for (let k = 0; k <= 6; k++) {
+      const x = b.x - w + (2 * w * k) / 6;
+      ctx.beginPath(); ctx.moveTo(x, b.y); ctx.lineTo(x, t.y); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(b.x - w, t.y); ctx.lineTo(b.x + w, t.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(b.x - w, b.y); ctx.lineTo(b.x + w, b.y); ctx.stroke();
+    const sz = Math.max(12, t.s * 0.42);
+    label("+" + c.reward + "  " + Math.ceil(c.hp), t.x, t.y - sz, sz, "#ffe58a", "#5a4300");
+  }
+
   function drawBoss(b) {
     const p = proj(b.x, 0, b.z);
     if (!p) return;
-    ctx.save();
-    if (b.flash > 0) ctx.filter = "brightness(1.6)";
-    drawPerson(b.x, b.z, 2.8, "enemy", b.phase, true);
-    ctx.restore();
-    const t = proj(b.x, 3.4, b.z);
+    drawPerson(b.x, b.z, b.elite ? 2 : 2.8, b.elite ? "elite" : "boss", b.phase, true);
+    if (b.flash > 0) {
+      ctx.globalAlpha = 0.2;
+      ctx.fillStyle = "#fff";
+      const s = p.s * (b.elite ? 2 : 2.8);
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - s * 0.5, s * 0.3, s * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    const t = proj(b.x, b.elite ? 2.5 : 3.4, b.z);
     if (t) {
       const w = Math.max(60, t.s * 2.2), h = Math.max(8, t.s * 0.18);
       ctx.fillStyle = "rgba(0,0,0,0.55)"; roundRect(t.x - w / 2, t.y, w, h, h / 2); ctx.fill();
-      ctx.fillStyle = "#ff4b4b"; roundRect(t.x - w / 2, t.y, Math.max(h, w * Math.max(0, b.hp) / b.maxHp), h, h / 2); ctx.fill();
-      label(String(Math.ceil(Math.max(0, b.hp))), t.x, t.y - h * 1.2, Math.max(14, t.s * 0.4), "#fff", "#8a0c16");
+      ctx.fillStyle = b.elite ? "#ffb000" : "#ff4b4b"; roundRect(t.x - w / 2, t.y, Math.max(h, w * Math.max(0, b.hp) / b.maxHp), h, h / 2); ctx.fill();
+      label(String(Math.ceil(Math.max(0, b.hp))), t.x, t.y - h * 1.2, Math.max(14, t.s * 0.4), "#fff", b.elite ? "#7a4b00" : "#8a0c16");
     }
   }
 
@@ -680,6 +1276,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       case "gain": tone(500, 0.18, "sine", 0.08, 2); break;
       case "hurt": tone(160, 0.12, "sawtooth", 0.05, 0.6); break;
       case "boom": tone(90, 0.35, "sawtooth", 0.1, 0.3); break;
+      case "bow": tone(420, 0.08, "triangle", 0.03, 0.6); break;
+      case "rocket": tone(200, 0.25, "sawtooth", 0.04, 3); break;
+      case "buy": tone(880, 0.08, "sine", 0.07, 1.5); setTimeout(() => tone(1320, 0.12, "sine", 0.06), 70); break;
       case "win": tone(523, 0.15, "triangle", 0.1); setTimeout(() => tone(659, 0.15, "triangle", 0.1), 120); setTimeout(() => tone(784, 0.3, "triangle", 0.1), 240); break;
       case "lose": tone(300, 0.5, "sawtooth", 0.07, 0.4); break;
     }
@@ -688,66 +1287,302 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   // ================================================================ UI
   const $ = (id) => document.getElementById(id);
-  function refreshUi() {
-    $("coins").textContent = save.coins;
-    $("lvl").textContent = "Level " + save.level;
+  const scr = $("screen");
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function showScreen(html) { $("hint").hidden = true; scr.innerHTML = `<div class="col">${html}</div>`; scr.hidden = false; scr.scrollTop = 0; refreshHud(); }
+  function hideScreen() { scr.hidden = true; scr.innerHTML = ""; refreshHud(); }
+
+  function refreshHud() {
+    const run = RUN();
+    const inRun = !!run;
+    $("goldPill").hidden = !inRun;
+    $("gold").textContent = inRun ? run.gold : 0;
+    $("pause").hidden = G.mode !== "play";
     $("mute").textContent = save.muted ? "🔇" : "🔊";
     $("mute").setAttribute("aria-label", save.muted ? "Sound off" : "Sound on");
-    for (const key of ["fire", "dmg", "rev"]) {
-      const card = $("up-" + key);
-      const lvl = save.up[key];
-      const cost = UP[key].cost(lvl);
-      card.querySelector(".cost").textContent = cost;
-      card.classList.toggle("poor", save.coins < cost);
-      const bar = card.querySelector(".lv");
-      bar.textContent = "";
-      const filled = lvl % 5 === 0 && lvl > 0 ? 5 : lvl % 5;
-      for (let k = 0; k < 5; k++) { const i = document.createElement("i"); if (k < filled) i.className = "on"; bar.appendChild(i); }
-      card.setAttribute("aria-label", `${card.querySelector(".t").textContent} level ${lvl}, upgrade for ${cost} coins`);
-    }
-    $("up-rev").querySelector(".mult").textContent = "x" + revenue().toFixed(1).replace(/\.0$/, "");
-    const inMenu = G.mode === "menu";
-    $("menu").hidden = !inMenu;
-    $("hint").hidden = !inMenu;
+    if (inRun) {
+      const end = run.ante > ANTES;
+      $("lvl").innerHTML = `${end ? "Endless " : ""}Ante ${run.ante}<small>${LEVEL_TYPES[run.lvl]} · ${run.lvl + 1}/3</small>`;
+    } else $("lvl").textContent = "";
+    const bar = $("perkbar");
+    if (inRun && (G.mode === "play" || G.mode === "paused")) {
+      bar.innerHTML = Object.keys(run.perks).filter((id) => run.perks[id] > 0)
+        .map((id) => `<span>${PERKS[id].icon}${run.perks[id] > 1 ? "×" + run.perks[id] : ""}</span>`).join("");
+    } else bar.innerHTML = "";
   }
-  for (const key of ["fire", "dmg", "rev"]) {
-    $("up-" + key).addEventListener("click", (e) => {
-      e.stopPropagation();
-      audio();
-      const cost = UP[key].cost(save.up[key]);
-      if (save.coins < cost) { sfx("hurt"); return; }
-      save.coins -= cost; save.up[key]++; persist();
-      sfx("gain"); vibrate(15);
-      refreshUi();
-    });
-    $("up-" + key).addEventListener("pointerdown", (e) => e.stopPropagation());
-  }
-  $("mute").addEventListener("click", (e) => { e.stopPropagation(); save.muted = !save.muted; persist(); refreshUi(); });
-  $("mute").addEventListener("pointerdown", (e) => e.stopPropagation());
 
-  function showResult() {
-    const r = G.result;
-    $("rTitle").textContent = r.won ? "Level " + r.level + " cleared!" : "Squad lost!";
-    $("rText").textContent = r.won ? `${G.kills} enemies down. On to level ${save.level}.` : `You made it ${Math.round(100 * Math.min(1, G.travelled / G.level.length))}% of the way. Upgrade and try again.`;
-    $("rCoins").textContent = r.earned;
-    $("next").textContent = r.won ? "NEXT" : "TRY AGAIN";
-    $("result").hidden = false;
-    refreshUi();
-    setTimeout(() => $("next").focus(), 50);
+  function perkCard(id, act, opts) {
+    opts = opts || {};
+    const p = PERKS[id];
+    const st = P(id);
+    const lvlTxt = opts.noLevel ? "" : (st ? ` <small>owned ×${st}</small>` : "");
+    return `<button class="pcard r${p.r} ${opts.cls || ""}" data-act="${act}" data-arg="${opts.arg != null ? opts.arg : id}" ${opts.disabled ? "disabled" : ""}>
+      <div class="pi">${p.icon}</div><div class="pn">${esc(p.name)}${lvlTxt}</div><div class="pd">${esc(p.desc)}</div>
+      <div class="pr">${RARITY[p.r]}</div>${opts.price != null ? `<div class="price">${opts.price}<span class="${opts.medal ? "medal" : "coin"}"></span></div>` : ""}</button>`;
   }
-  $("next").addEventListener("click", () => {
-    $("result").hidden = true;
+  function anteBar(run) {
+    let h = '<div class="antes">';
+    const total = Math.max(ANTES, run.ante);
+    for (let a = 1; a <= Math.min(total, ANTES); a++) h += `<i class="${a < run.ante ? "done" : a === run.ante ? "now" : ""}"></i>`;
+    h += "</div>";
+    return h;
+  }
+  function modBox(ids, title) {
+    if (!ids.length) return "";
+    return `<div class="box mod"><b>${title}</b><br>${ids.map((m) => `${MODS[m].icon} <b>${MODS[m].name}</b>: ${MODS[m].desc}`).join("<br>")}</div>`;
+  }
+  function ownedChips(run) {
+    const ids = Object.keys(run.perks).filter((id) => run.perks[id] > 0);
+    if (!ids.length) return '<p class="sub">No perks yet. Clear levels to draft some.</p>';
+    return `<div class="chips">${ids.map((id) => `<span>${PERKS[id].icon} ${esc(PERKS[id].name)}${run.perks[id] > 1 ? " ×" + run.perks[id] : ""}</span>`).join("")}</div>`;
+  }
+
+  function screenTitle() {
     G.mode = "menu";
-    resetRun();
-    refreshUi();
+    const run = RUN();
+    const s = save.stats;
+    let h = `<h1 class="h1">BRIDGE BLITZ<em>ROGUELIKE</em></h1>
+      <div class="big"><span>${save.medals}</span><span class="medal"></span></div>
+      <p class="sub">Medals unlock new perks, squads and permanent upgrades in the Armory.</p>`;
+    if (save.migrated && s.runs === 0) h += `<div class="box">Welcome back! Your progress from the old version earned you <b>${save.migrated} medals</b> to start.</div>`;
+    if (run) h += `<button class="btn green" data-act="continue">Continue run<small>${run.ante > ANTES ? "Endless " : ""}Ante ${run.ante} · ${LEVEL_TYPES[run.lvl]} · ${run.gold} gold</small></button>`;
+    h += `<button class="btn ${run ? "dark" : "green"}" data-act="squads">${run ? "Abandon & start new run" : "Start a run"}</button>
+      <div class="row"><button class="btn gold" data-act="armory">Armory</button><button class="btn dark" data-act="records">Records</button></div>
+      <div class="box"><b>How a run works</b><br>Clear ${ANTES} antes of 3 levels each: Patrol, Assault and a Boss with a twist. After every level, pick a perk. After each boss, spend gold in the shop. Lose your whole squad and the run is over, but you keep the medals you earned. Beat ante ${ANTES} and you can keep going in <b>Endless</b> to see how far your build can get.</div>`;
+    if (s.runs) h += `<p class="sub">Best: ante ${s.bestAnte}${s.bestEndless ? ` · endless ante ${s.bestEndless}` : ""} · ${s.wins} win${s.wins === 1 ? "" : "s"}</p>`;
+    showScreen(h);
+  }
+
+  function screenSquads() {
+    let h = `<h2 class="h2">Choose your squad</h2><p class="sub">Unlock more squads in the Armory.</p><div class="cards">`;
+    for (const id of Object.keys(SQUADS)) {
+      const q = SQUADS[id];
+      const ok = !!save.squads[id];
+      h += `<button class="pcard ${ok ? "r0" : "locked"}" data-act="${ok ? "pick-squad" : "armory"}" data-arg="${id}">
+        <div class="pi">${q.icon}</div><div class="pn">${q.name}</div><div class="pd">${esc(q.desc)}</div>
+        <div class="pr">${ok ? "Ready" : "Locked"}</div>${ok ? "" : `<div class="price">${q.cost}<span class="medal"></span></div>`}</button>`;
+    }
+    h += `</div><button class="btn dark" data-act="title">Back</button>`;
+    showScreen(h);
+  }
+
+  function screenIntro() {
+    G.mode = "between";
+    const run = RUN();
+    const mods = modsFor(run, run.lvl);
+    const end = run.ante > ANTES;
+    let h = `${end ? '<span class="tag end">Endless</span>' : `<span class="tag">Ante ${run.ante} of ${ANTES}</span>`}
+      <h2 class="h2">${LEVEL_TYPES[run.lvl]}${run.lvl === 2 ? " ☠" : run.lvl === 1 ? " ★" : ""}</h2>
+      ${end ? "" : anteBar(run)}
+      <p class="sub">Level ${run.lvl + 1} of 3 · ${LEVEL_DESC[run.lvl]}</p>`;
+    h += modBox(mods, "This level:");
+    if (run.lvl < 2) {
+      const bossMods = modsFor(run, 2);
+      h += `<div class="box">Ante boss: ${bossMods.map((m) => `${MODS[m].icon} <b>${MODS[m].name}</b>`).join(" + ")}<br><span style="opacity:.8">${bossMods.map((m) => MODS[m].desc).join(" ")}</span></div>`;
+    }
+    h += `<div class="box"><div class="stat"><span>Squad at start</span><b>${startCount()}</b></div>
+      <div class="stat"><span>Damage</span><b>×${damage().toFixed(2)}</b></div>
+      <div class="stat"><span>Fire rate</span><b>×${(0.34 / fireInterval()).toFixed(2)}</b></div>
+      <div class="stat"><span>Gold</span><b>${run.gold}</b></div></div>
+      ${ownedChips(run)}
+      <button class="btn green" data-act="deploy">Deploy ▶</button>
+      <button class="btn dark" data-act="title">Menu</button>`;
+    showScreen(h);
+  }
+
+  function screenDraft() {
+    G.mode = "between";
+    const run = RUN();
+    const wasBoss = run.lvl === 2;
+    let h = `<h2 class="h2">${wasBoss ? "Boss defeated!" : run.lvl === 1 ? "Elite down!" : "Level cleared!"}</h2>
+      <p class="sub">Ante ${run.ante} · ${LEVEL_TYPES[run.lvl]} cleared · ${run.gold} gold</p>
+      <p class="sub"><b>Pick one perk</b>${wasBoss ? " (boss reward: better odds)" : ""}</p><div class="cards">`;
+    for (const id of run.offer || []) h += perkCard(id, "take", {});
+    h += `</div>`;
+    if (!(run.offer || []).length) h += `<p class="sub">You've maxed every perk you have unlocked!</p>`;
+    h += `<button class="btn dark" data-act="skip">Skip for +${skipGold()} gold</button>`;
+    showScreen(h);
+  }
+  const skipGold = () => 15 + RUN().ante * 5;
+
+  function screenShop() {
+    G.mode = "between";
+    const run = RUN();
+    let h = `<h2 class="h2">Supply shop</h2>
+      <div class="big"><span>${run.gold}</span><span class="coin"></span></div>
+      <p class="sub">Spend your gold before the next ante. Unspent gold carries over.</p><div class="cards">`;
+    (run.shop || []).forEach((it, i) => {
+      h += perkCard(it.id, "buy", { arg: i, price: it.sold ? "SOLD" : it.price, cls: it.sold ? "sold" : "", disabled: it.sold || run.gold < it.price || P(it.id) >= PERKS[it.id].max });
+    });
+    const rc = rerollCost();
+    h += `</div><button class="btn dark" data-act="reroll" ${run.gold < rc ? "disabled" : ""}>Reroll · ${rc === 0 ? "free" : rc + " gold"}</button>
+      <button class="btn green" data-act="next-ante">Next ante ▶<small>${run.ante + 1 > ANTES ? "Endless ante " : "Ante "}${run.ante + 1}</small></button>
+      ${ownedChips(run)}`;
+    showScreen(h);
+  }
+
+  function screenVictory() {
+    G.mode = "between";
+    const run = RUN();
+    const h = `<span class="tag">Run complete</span><h1 class="h1">VICTORY!</h1>
+      <p class="sub">You beat all ${ANTES} antes with the ${SQUADS[run.squad].name}.</p>
+      <div class="big"><span>+${medalsFor(run)}</span><span class="medal"></span></div>
+      <p class="sub">Medals so far. Cash out now, or take this build into Endless mode: every level gets a modifier, bosses get two, and each ante past ${ANTES} earns 2 more medals.</p>
+      ${ownedChips(run)}
+      <button class="btn red" data-act="endless">Keep going: Endless ▶</button>
+      <button class="btn gold" data-act="cashout">Cash out</button>`;
+    showScreen(h);
+  }
+
+  function screenOver(sum) {
+    const r = sum.run;
+    const title = sum.how === "won" ? "Run complete!" : sum.how === "abandon" ? "Run abandoned" : "Squad lost!";
+    const where = r.ante > ANTES ? `Endless ante ${r.ante}` : `Ante ${r.ante}`;
+    let h = `<h2 class="h2">${title}</h2>
+      <p class="sub">${sum.how === "lost" ? `Fell on ${where}, ${LEVEL_TYPES[r.lvl]}, ${sum.progress}% across.` : `Reached ${where}.`}</p>
+      <div class="big"><span>+${sum.medals}</span><span class="medal"></span></div>
+      <div class="box"><div class="stat"><span>Squad</span><b>${SQUADS[r.squad].icon} ${SQUADS[r.squad].name}</b></div>
+      <div class="stat"><span>Levels cleared</span><b>${r.levelsCleared}</b></div>
+      <div class="stat"><span>Bosses beaten</span><b>${r.bosses}</b></div>
+      <div class="stat"><span>Enemies defeated</span><b>${r.kills}</b></div>
+      <div class="stat"><span>Medals now</span><b>${save.medals}</b></div></div>
+      <div class="chips">${Object.keys(r.perks).filter((id) => r.perks[id] > 0).map((id) => `<span>${PERKS[id].icon} ${esc(PERKS[id].name)}${r.perks[id] > 1 ? " ×" + r.perks[id] : ""}</span>`).join("")}</div>
+      <button class="btn gold" data-act="armory">Armory</button>
+      <button class="btn green" data-act="squads">New run</button>
+      <button class="btn dark" data-act="title">Menu</button>`;
+    showScreen(h);
+  }
+
+  function screenArmory() {
+    let h = `<h2 class="h2">Armory</h2><div class="big"><span>${save.medals}</span><span class="medal"></span></div>
+      <p class="sub">Permanent unlocks. Earn medals by clearing levels (1), beating bosses (2) and winning runs (5).</p>
+      <div class="section">Squads</div><div class="cards">`;
+    for (const id of Object.keys(SQUADS)) {
+      if (id === "rookies") continue;
+      const q = SQUADS[id], own = !!save.squads[id];
+      h += `<button class="pcard r1 ${own ? "owned" : ""}" data-act="buy-squad" data-arg="${id}" ${own || save.medals < q.cost ? "disabled" : ""}>
+        <div class="pi">${q.icon}</div><div class="pn">${q.name}</div><div class="pd">${esc(q.desc)}</div><div class="pr">${own ? "Unlocked" : "Squad"}</div>
+        ${own ? "" : `<div class="price">${q.cost}<span class="medal"></span></div>`}</button>`;
+    }
+    h += `</div><div class="section">New perks for the draft pool</div><div class="cards">`;
+    for (const id of Object.keys(PERK_UNLOCK_COST)) {
+      const own = !!save.unlocked[id], cost = PERK_UNLOCK_COST[id];
+      h += perkCard(id, "unlock", { noLevel: true, cls: own ? "owned" : "", price: own ? null : cost, medal: true, disabled: own || save.medals < cost });
+    }
+    h += `</div><div class="section">Permanent upgrades</div><div class="cards">`;
+    for (const id of Object.keys(UPGRADES)) {
+      const u = UPGRADES[id], lv = save.upg[id] || 0, maxed = lv >= u.max, cost = u.cost(lv);
+      h += `<button class="pcard r2 ${maxed ? "owned" : ""}" data-act="upgrade" data-arg="${id}" ${maxed || save.medals < cost ? "disabled" : ""}>
+        <div class="pi">${u.icon}</div><div class="pn">${u.name} <small>${lv}/${u.max}</small></div><div class="pd">${esc(u.desc)}</div>
+        <div class="pr">${maxed ? "Maxed" : "Upgrade"}</div>${maxed ? "" : `<div class="price">${cost}<span class="medal"></span></div>`}</button>`;
+    }
+    h += `</div><button class="btn dark" data-act="back">Back</button>`;
+    showScreen(h);
+  }
+
+  function screenRecords() {
+    const s = save.stats;
+    const unlockedPerks = Object.keys(PERKS).filter(isUnlocked).length;
+    const h = `<h2 class="h2">Records</h2>
+      <div class="box"><div class="stat"><span>Runs started</span><b>${s.runs}</b></div>
+      <div class="stat"><span>Runs won</span><b>${s.wins}</b></div>
+      <div class="stat"><span>Best ante</span><b>${s.bestAnte} / ${ANTES}</b></div>
+      <div class="stat"><span>Best endless ante</span><b>${s.bestEndless || "–"}</b></div>
+      <div class="stat"><span>Levels cleared</span><b>${s.levels}</b></div>
+      <div class="stat"><span>Bosses beaten</span><b>${s.bosses}</b></div>
+      <div class="stat"><span>Enemies defeated</span><b>${s.kills}</b></div>
+      <div class="stat"><span>Medals earned</span><b>${s.medalsEarned}</b></div>
+      <div class="stat"><span>Perks unlocked</span><b>${unlockedPerks} / ${Object.keys(PERKS).length}</b></div>
+      <div class="stat"><span>Squads unlocked</span><b>${Object.keys(save.squads).length} / ${Object.keys(SQUADS).length}</b></div></div>
+      <button class="btn dark" data-act="title">Back</button>`;
+    showScreen(h);
+  }
+
+  function screenPause() {
+    const run = RUN();
+    const h = `<h2 class="h2">Paused</h2><p class="sub">${run.ante > ANTES ? "Endless " : ""}Ante ${run.ante} · ${LEVEL_TYPES[run.lvl]}</p>
+      ${modBox(G.L ? G.L.mods : [], "Active modifiers:")}
+      <div class="box"><div class="stat"><span>Soldiers</span><b>${G.count}</b></div><div class="stat"><span>Gold</span><b>${run.gold}</b></div>
+      <div class="stat"><span>Medals if the run ended now</span><b>${medalsFor(run)}</b></div></div>
+      ${ownedChips(run)}
+      <button class="btn green" data-act="resume">Resume</button>
+      <button class="btn red" data-act="abandon">Abandon run</button>`;
+    showScreen(h);
+  }
+
+  let armoryBack = "title";
+  function act(a, arg) {
+    const run = RUN();
+    switch (a) {
+      case "title": screenTitle(); break;
+      case "continue": showPhase(); break;
+      case "squads":
+        if (run) {
+          if (!confirm("Abandon the current run? You'll keep the medals it has earned so far.")) return;
+          endRun("abandon"); screenSquads();
+        } else screenSquads();
+        break;
+      case "pick-squad": newRun(arg); showPhase(); break;
+      case "armory": armoryBack = scr.querySelector(".h2") && /Choose/.test(scr.querySelector(".h2").textContent) ? "squads" : "title"; screenArmory(); break;
+      case "back": if (armoryBack === "squads") screenSquads(); else screenTitle(); break;
+      case "records": screenRecords(); break;
+      case "deploy": startLevel(); break;
+      case "take":
+        run.perks[arg] = (run.perks[arg] || 0) + 1; run.draftCount++; sfx("buy"); vibrate(15);
+        advanceAfterDraft(); break;
+      case "skip": run.gold += skipGold(); sfx("coin"); advanceAfterDraft(); break;
+      case "buy": {
+        const it = run.shop[+arg];
+        if (!it || it.sold || run.gold < it.price) return;
+        run.gold -= it.price; it.sold = true; run.perks[it.id] = (run.perks[it.id] || 0) + 1;
+        sfx("buy"); vibrate(15); persist(); screenShop(); break;
+      }
+      case "reroll": {
+        const c = rerollCost();
+        if (run.gold < c) return;
+        run.gold -= c;
+        if (run.freeRerolls > 0) run.freeRerolls--; else run.rerollsUsed++;
+        makeShop(); sfx("gate"); persist(); screenShop(); break;
+      }
+      case "next-ante": advanceAfterShop(); break;
+      case "endless":
+        run.endless = true;
+        makeDraft(true); run.phase = "draft"; persist(); screenDraft(); break;
+      case "cashout": endRun("won"); break;
+      case "resume": G.mode = "play"; hideScreen(); last = performance.now(); break;
+      case "abandon": endRun("abandon"); break;
+      case "buy-squad": { const q = SQUADS[arg]; if (save.medals >= q.cost && !save.squads[arg]) { save.medals -= q.cost; save.squads[arg] = true; persist(); sfx("buy"); } screenArmory(); break; }
+      case "unlock": { const c = PERK_UNLOCK_COST[arg]; if (save.medals >= c && !save.unlocked[arg]) { save.medals -= c; save.unlocked[arg] = true; persist(); sfx("buy"); } screenArmory(); break; }
+      case "upgrade": { const u = UPGRADES[arg], lv = save.upg[arg] || 0, c = u.cost(lv); if (lv < u.max && save.medals >= c) { save.medals -= c; save.upg[arg] = lv + 1; persist(); sfx("buy"); } screenArmory(); break; }
+    }
+  }
+  scr.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b || b.disabled) return;
+    audio();
+    act(b.dataset.act, b.dataset.arg);
   });
+  scr.addEventListener("pointerdown", (e) => e.stopPropagation());
+
+  function pause() {
+    if (G.mode !== "play" || G.clearing) return;
+    G.mode = "paused";
+    dragging = false;
+    screenPause();
+  }
+  $("pause").addEventListener("click", (e) => { e.stopPropagation(); pause(); });
+  $("mute").addEventListener("click", (e) => { e.stopPropagation(); save.muted = !save.muted; persist(); refreshHud(); });
+  for (const id of ["pause", "mute"]) $(id).addEventListener("pointerdown", (e) => e.stopPropagation());
+  $("homeLink").addEventListener("click", (e) => {
+    if (G.mode === "play") { e.preventDefault(); pause(); }
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 
   // ================================================================ input
   let dragging = false, dragStartX = 0, dragStartSquad = 0;
-  const unitsPerPx = () => (2 * HALF_W) / Math.min(W, H * 0.62) * 1.25;
+  const unitsPerPx = () => (2 * BASE_HW) / Math.min(W, H * 0.62) * 1.25;
   canvas.addEventListener("pointerdown", (e) => {
     audio();
-    if (G.mode === "menu") { G.mode = "play"; refreshUi(); }
     if (G.mode !== "play") return;
     dragging = true; dragStartX = e.clientX; dragStartSquad = G.targetX;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
@@ -762,12 +1597,14 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   const keys = {};
   window.addEventListener("keydown", (e) => {
     keys[e.key] = true;
-    if ((e.key === " " || e.key === "Enter") && G.mode === "menu") { audio(); G.mode = "play"; refreshUi(); }
+    if (e.key === "Escape" || e.key === "p" || e.key === "P") { if (G.mode === "play") pause(); else if (G.mode === "paused") act("resume"); }
+    if ((e.key === " " || e.key === "Enter") && G.mode === "between" && RUN() && RUN().phase === "intro" && !scr.hidden) { e.preventDefault(); audio(); startLevel(); }
   });
   window.addEventListener("keyup", (e) => { keys[e.key] = false; });
 
   // ================================================================ loop
   let last = performance.now();
+  let lastGold = -1;
   function frame(now) {
     const dt = Math.min(1 / 30, (now - last) / 1000);
     last = now;
@@ -776,16 +1613,19 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       if (dir) G.targetX += dir * dt * 6;
     }
     update(dt);
-    $("coins").textContent = save.coins + (G.mode === "play" ? G.earned : 0);
+    const run = RUN();
+    if (run && run.gold !== lastGold) { lastGold = run.gold; $("gold").textContent = run.gold; }
     drawWorld();
     requestAnimationFrame(frame);
   }
 
   // test hook (lets automated checks drive the game without a screen)
-  window.__bridgeBlitz = { G, save, update, resetRun, buildLevel, start() { G.mode = "play"; refreshUi(); } };
+  window.__bridgeBlitz = { G, save, update, buildLevel, startLevel, act, newRun, levelClear, P };
 
-  resetRun();
-  refreshUi();
+  resize();
+  // idle scene behind the menus
+  G.L = null; G.count = 6;
+  if (save.run) showPhase(); else screenTitle();
   requestAnimationFrame(frame);
 })();
 </script>
