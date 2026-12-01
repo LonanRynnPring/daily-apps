@@ -285,15 +285,15 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (pattern[0] !== "gate") pattern.unshift("gate");
     while (z < len - 18) {
       let kind = pattern[i % pattern.length];
-      if (kind === "archers" && d < 2 && !has("snipers")) kind = "wave";
+      if (kind === "archers" && d < 1.6 && !has("snipers")) kind = "wave";
       if (kind === "wave") {
-        const count = Math.min(90, Math.round((i < 2 ? 2 + d * 1.2 : 3 + d * 3 + i) * swarm));
-        ev.push({ kind, z, count, hp: (0.8 + d * 0.55) * hpMul });
+        const count = Math.min(130, Math.round((i < 2 ? 3 + d * 1.6 : 4 + d * 4 + i * 1.3) * swarm));
+        ev.push({ kind, z, count, d, hp: (0.8 + d * 0.55) * hpMul });
         if (has("snipers") && i >= 2) ev.push({ kind: "archers", z: z + 4, count: 2 + Math.floor(d / 3), hp: (1.2 + d * 0.8) * hpMul });
-        z += 15 + Math.min(10, count * 0.15);
+        z += 12 + Math.min(9, count * 0.12);
       } else if (kind === "archers") {
-        ev.push({ kind, z, count: Math.min(7, 2 + Math.floor(d / 2.5)), hp: (1.2 + d * 0.8) * hpMul });
-        z += 14;
+        ev.push({ kind, z, count: Math.min(9, 3 + Math.floor(d / 2.2)), hp: (1.2 + d * 0.8) * hpMul });
+        z += 13;
       } else if (kind === "gate") {
         let bad = { m: false, v: -(3 + rint(0, 3) + Math.round(d * 1.8)) };
         let good = rnd() < 0.5 ? { m: false, v: rint(1, 3) + Math.floor(d / 3) } : { m: false, v: -rint(1, 2 + Math.floor(d / 1.6)) };
@@ -361,6 +361,31 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   function squadRadius() { return Math.min(1.5, 0.18 + 0.16 * Math.sqrt(G.count)); }
 
+  // Enemy varieties. Unlocked gradually as the difficulty climbs.
+  const ETYPES = {
+    grunt:    { hp: 1,    speed: [1.3, 1.1], lat: 1.1, scale: 1,    look: "enemy",    gold: 1, mult: 1 },
+    runner:   { hp: 0.45, speed: [3.0, 0.9], lat: 2.0, scale: 0.85, look: "runner",   gold: 1, mult: 1 },
+    brute:    { hp: 4.5,  speed: [0.85, 0.3], lat: 0.7, scale: 1.5,  look: "brute",    gold: 4, mult: 2 },
+    bomber:   { hp: 0.9,  speed: [1.9, 0.6], lat: 1.4, scale: 1,    look: "bomber",   gold: 2, mult: 2 },
+    splitter: { hp: 1.5,  speed: [1.2, 0.5], lat: 1.0, scale: 1.25, look: "splitter", gold: 2, mult: 1 },
+  };
+  function pickType(d) {
+    const r = rnd();
+    let c = 0;
+    const roll = (chance) => { c += chance; return r < c; };
+    if (d >= 2 && roll(Math.min(0.2, 0.06 + d * 0.015))) return "runner";
+    if (d >= 3 && roll(Math.min(0.12, 0.03 + d * 0.01))) return "bomber";
+    if (d >= 3.5 && roll(Math.min(0.12, 0.03 + d * 0.01))) return "splitter";
+    if (d >= 2.6 && roll(Math.min(0.14, 0.04 + d * 0.012))) return "brute";
+    return "grunt";
+  }
+  function makeEnemy(type, x, z, hp, extra) {
+    const T = ETYPES[type];
+    const e = { x, z, hp: hp * T.hp, maxHp: hp * T.hp, speed: (T.speed[0] + rnd() * T.speed[1]) * G.frenzy,
+      phase: rnd() * 6, run: false, type, lat: T.lat, scale: T.scale, look: T.look, gold: T.gold, mult: T.mult };
+    return Object.assign(e, extra || {});
+  }
+
   function spawnUpTo(horizon) {
     const L = G.L;
     while (G.nextEvent < L.events.length && L.events[G.nextEvent].z - G.travelled <= horizon) {
@@ -369,13 +394,12 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       const hw = G.hw;
       if (e.kind === "wave") {
         for (let k = 0; k < e.count; k++) {
-          G.enemies.push({ x: (rnd() * 2 - 1) * (hw - 0.4), z: z + rnd() * Math.min(12, 3 + e.count * 0.15),
-            hp: e.hp, maxHp: e.hp, speed: (1.3 + rnd() * 1.1) * G.frenzy, phase: rnd() * 6, run: false });
+          G.enemies.push(makeEnemy(pickType(e.d || 1), (rnd() * 2 - 1) * (hw - 0.4), z + rnd() * Math.min(14, 3 + e.count * 0.15), e.hp));
         }
       } else if (e.kind === "archers") {
         for (let k = 0; k < e.count; k++) {
           G.enemies.push({ x: (e.count === 1 ? 0 : -1 + 2 * k / (e.count - 1)) * (hw - 0.5), z: z + rnd() * 2,
-            hp: e.hp, maxHp: e.hp, speed: 0, phase: rnd() * 6, run: false, archer: true,
+            hp: e.hp, maxHp: e.hp, speed: 0, phase: rnd() * 6, run: false, archer: true, look: "archer", scale: 1, gold: 3, mult: 1, lat: 1.1,
             stopZ: 12 + rnd() * 5, shoot: 1.2 + rnd() * 1.5 });
         }
       } else if (e.kind === "gate") {
@@ -413,8 +437,15 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     e.hp = 0;
     G.kills++;
     G.dead.push({ x: e.x, z: e.z, t: 0, dir: rnd() < 0.5 ? -1 : 1, kind: "enemy" });
-    addGold(e.archer ? 3 : 1, e.x, e.z);
+    addGold(e.gold || (e.archer ? 3 : 1), e.x, e.z);
     sfx("hit");
+    if (e.type === "bomber" && e.z < 6 && e.z > -1) {
+      G.fx.push({ x: e.x, z: Math.max(e.z, 0.5), t: 0, r: 1.6 });
+      sfx("boom");
+      if (Math.abs(e.x - G.squadX) < squadRadius() + 1.6) { pop("BLAST!", G.squadX, 0.5, "#ff9a3c"); hurt(hitCost() * 2, true); }
+    } else if (e.type === "splitter") {
+      for (let k = 0; k < 2; k++) G.enemies.push(makeEnemy("runner", e.x + (k ? 0.5 : -0.5), e.z + 0.3 * k, e.maxHp * 0.35 / ETYPES.splitter.hp, { run: true }));
+    }
     if (P("recruit") && G.count < MAX_SQUAD && Math.random() < 0.06 * P("recruit")) { G.count++; pop("+1 recruit", G.squadX, 0.5, "#7fd3ff"); }
   }
   const hitCost = () => Math.max(2 + Math.floor(Math.max(0, G.L.d - 1) / 2), Math.ceil(G.count * 0.04));
@@ -512,11 +543,11 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
         }
         continue;
       }
-      if (e.z < 30) {
+      if (e.z < (e.type === "runner" ? 44 : 30)) {
         e.run = true;
         e.z -= e.speed * dt;
         const dx = G.squadX - e.x;
-        e.x += Math.sign(dx) * Math.min(Math.abs(dx), 1.1 * G.frenzy * dt);
+        e.x += Math.sign(dx) * Math.min(Math.abs(dx), (e.lat || 1.1) * G.frenzy * dt);
       }
     }
 
@@ -660,7 +691,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       if (e.z <= 0.7 && e.z > -1.5 && Math.abs(e.x - G.squadX) < r + 0.35) {
         e.hp = 0;
         G.dead.push({ x: e.x, z: e.z, t: 0, dir: 1, kind: "enemy" });
-        hurt(hitCost(), true);
+        if (e.type === "bomber") { G.fx.push({ x: e.x, z: 0.5, t: 0, r: 1.6 }); sfx("boom"); }
+        hurt(hitCost() * (e.mult || 1), true);
       }
     }
     G.enemies = G.enemies.filter((e) => e.hp > 0 && e.z > -3);
@@ -1002,7 +1034,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     for (const g of G.gates) items.push({ z: g.z, draw: () => drawGate(g) });
     for (const o of G.obstacles) items.push({ z: o.z, draw: () => drawObstacle(o) });
     for (const c of G.cages) items.push({ z: c.z, draw: () => drawCage(c) });
-    for (const e of G.enemies) items.push({ z: e.z, draw: () => drawPerson(e.x, e.z, 1, e.archer ? "archer" : "enemy", e.phase, e.run) });
+    for (const e of G.enemies) items.push({ z: e.z, draw: () => { drawPerson(e.x, e.z, e.scale || 1, e.look || (e.archer ? "archer" : "enemy"), e.phase, e.run); drawEnemyExtras(e); } });
     if (G.boss) items.push({ z: G.boss.z, draw: () => drawBoss(G.boss) });
     const shown = Math.min(G.count, 60);
     for (let i = 0; i < shown; i++) {
@@ -1075,9 +1107,31 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     soldier: { helmet: "#2f8cff", shirt: "#bff0e6", pants: "#2a7de1", skin: "#f1c7a3" },
     enemy: { helmet: "#e02b2b", shirt: "#f0c3a5", pants: "#d62828", skin: "#f0c3a5" },
     archer: { helmet: "#8e44ad", shirt: "#e9d5f5", pants: "#6c3483", skin: "#f0c3a5" },
+    runner: { helmet: "#ff7a1a", shirt: "#ffd9a8", pants: "#e8590c", skin: "#f0c3a5" },
+    brute: { helmet: "#5a2a82", shirt: "#7a3f3f", pants: "#3b2a2a", skin: "#d9a07a" },
+    bomber: { helmet: "#2b2b2b", shirt: "#ff9a3c", pants: "#444", skin: "#f0c3a5" },
+    splitter: { helmet: "#1fa86a", shirt: "#a7f0c8", pants: "#14804f", skin: "#f0c3a5" },
     elite: { helmet: "#ffb000", shirt: "#3a3f4a", pants: "#24272e", skin: "#e8b48f" },
     boss: { helmet: "#e02b2b", shirt: "#f0c3a5", pants: "#b51f1f", skin: "#f0c3a5" },
   };
+  function drawEnemyExtras(e) {
+    if (e.hp <= 0) return;
+    const b = proj(e.x, 0, e.z);
+    if (!b) return;
+    const s = b.s * (e.scale || 1);
+    if ((e.type === "brute" || e.type === "splitter") && e.hp < e.maxHp) {
+      const w = s * 0.6, h = Math.max(2, s * 0.07), y = b.y - s * 1.12;
+      ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(b.x - w / 2, y, w, h);
+      ctx.fillStyle = "#ff4b4b"; ctx.fillRect(b.x - w / 2, y, w * Math.max(0, e.hp) / e.maxHp, h);
+    }
+    if (e.type === "bomber") {
+      const pulse = 0.5 + 0.5 * Math.sin(e.phase * 1.5);
+      ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(b.x, b.y - s * 1.12, s * 0.13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255," + Math.round(80 + 120 * pulse) + ",40,1)";
+      ctx.beginPath(); ctx.arc(b.x + s * 0.07, b.y - s * 1.25, s * 0.05, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
   function drawPerson(x, z, scale, kind, phase, running) {
     const base = proj(x, 0, z);
     if (!base) return;
