@@ -231,7 +231,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   // ================================================================ run structure
   function difficulty(ante, lvl) {
-    let d = 1 + (ante - 1) * 1.35 + lvl * 0.45;
+    let d = 1 + (ante - 1) * 1.5 + lvl * 0.5;
     if (ante > ANTES) d += (ante - ANTES) * 1.1; // endless ramps harder
     return d;
   }
@@ -278,7 +278,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     ];
     const pattern = templates[Math.floor(rnd() * templates.length)];
     const swarm = has("swarm") ? 2 : 1;
-    const grow = Math.pow(1.24, d - 1);  // the ante ups: everything gets tougher exponentially
+    const grow = Math.pow(1.27, d - 1);  // the ante ups: everything gets tougher exponentially
     const hpMul = (has("armored") ? 1.6 : 1) * (has("swarm") ? 0.6 : 1) * grow;
     const multChance = (ante >= 2 ? 0.1 : 0) + 0.18 * P("multi");
     let z = 24, i = 0, firstGate = true;
@@ -288,14 +288,14 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       if (kind === "archers" && d < 1.6 && !has("snipers")) kind = "wave";
       if (kind === "wave") {
         const count = Math.min(130, Math.round((i < 2 ? 3 + d * 1.6 : 4 + d * 4 + i * 1.3) * swarm));
-        ev.push({ kind, z, count, d, hp: (0.8 + d * 0.55) * hpMul });
+        ev.push({ kind, z, count, d, hp: (0.9 + d * 0.65) * hpMul });
         if (has("snipers") && i >= 2) ev.push({ kind: "archers", z: z + 4, count: 2 + Math.floor(d / 3), hp: (1.2 + d * 0.8) * hpMul });
         z += 12 + Math.min(9, count * 0.12);
       } else if (kind === "archers") {
         ev.push({ kind, z, count: Math.min(9, 3 + Math.floor(d / 2.2)), hp: (1.2 + d * 0.8) * hpMul });
         z += 13;
       } else if (kind === "gate") {
-        let bad = { m: false, v: -(3 + rint(0, 3) + Math.round(d * 1.8)) };
+        let bad = { m: false, v: -(3 + rint(0, 3) + Math.round(d * 2.3)) };
         let good = rnd() < 0.5 ? { m: false, v: rint(1, 3) + Math.floor(d / 3) } : { m: false, v: -rint(1, 2 + Math.floor(d / 1.6)) };
         if (firstGate) { bad = { m: false, v: rint(1, 2) }; good = { m: false, v: rint(3, 5) + Math.floor(d / 2) }; firstGate = false; }
         if (rnd() < multChance) good = { m: true, v: rnd() < 0.15 + 0.1 * P("multi") ? 3 : 2 };
@@ -344,7 +344,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const has = (m) => G.L.mods.includes(m);
     G.hw = has("narrow") ? 2 : BASE_HW;
     G.far = has("fog") ? 34 : BASE_FAR;
-    G.scroll = SCROLL * (has("rush") ? 1.35 : 1);
+    G.scroll = SCROLL * (1 + 0.04 * Math.min(12, run.ante - 1)) * (has("rush") ? 1.35 : 1);
     G.frenzy = has("frenzy") ? 1.5 : 1;
     G.startCount = startCount();
     G.count = G.startCount;
@@ -501,7 +501,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     G.lt += dt;
 
     const bossClose = G.boss && G.boss.z < 7;
-    const move = bossClose ? 0 : G.scroll * dt;
+    const empty = !G.boss && !G.arrows.length && !G.enemies.some((e) => e.hp > 0);
+    const move = bossClose ? 0 : G.scroll * dt * (empty ? 2 : 1);
     G.travelled += move;
     for (const e of G.enemies) e.z -= move;
     for (const g of G.gates) g.z -= move;
@@ -573,13 +574,13 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
           }
         } else {
           b.slamClock += dt;
-          const every = Math.max(2, 3.6 - G.L.d * 0.08);
+          const every = Math.max(1.6, 3.4 - G.L.d * 0.1);
           if (b.slamClock >= every) { b.slamClock = 0; b.slam = { x: G.squadX, w: Math.min(hw * 0.55, 1.2), t: 1.05, T: 1.05 }; }
         }
         if (!b.summoned && b.hp < b.maxHp * 0.5) {
           b.summoned = true;
           const n = 4 + Math.round(G.L.d);
-          for (let k = 0; k < n; k++) G.enemies.push({ x: b.x + (Math.random() * 2 - 1) * 1.5, z: b.z - 0.5 - Math.random(), hp: (0.8 + G.L.d * 0.55) * Math.pow(1.24, G.L.d - 1), maxHp: 1, speed: (1.6 + Math.random()) * G.frenzy, phase: Math.random() * 6, run: true });
+          for (let k = 0; k < n; k++) G.enemies.push({ x: b.x + (Math.random() * 2 - 1) * 1.5, z: b.z - 0.5 - Math.random(), hp: (0.8 + G.L.d * 0.55) * Math.pow(1.27, G.L.d - 1), maxHp: 1, speed: (1.6 + Math.random()) * G.frenzy, phase: Math.random() * 6, run: true });
           pop("MINIONS!", b.x, b.z, "#ff8a8a", 3.5);
         }
       }
@@ -732,8 +733,12 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     }
 
     // patrol ends at the end of the bridge
-    if (G.L.type === 0 && !G.clearing && G.travelled >= G.L.length) {
-      const ahead = G.enemies.some((e) => e.hp > 0 && e.z > -1);
+    if (G.L.type === 0 && !G.clearing && G.nextEvent >= G.L.events.length) {
+      const ahead = G.enemies.some((e) => e.hp > 0 && e.z > -1)
+        || G.arrows.length > 0
+        || G.gates.some((g) => !g.used && g.z > -1)
+        || G.cages.some((c) => !c.open && c.z > -1)
+        || G.obstacles.some((o) => o.hp > 0 && o.z > -1);
       if (!ahead) { G.clearing = true; setTimeout(levelClear, 500); }
     }
   }
