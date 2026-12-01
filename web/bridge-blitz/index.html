@@ -123,7 +123,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     rapid:   { name: "Rapid Fire",     icon: "⚡", r: 0, max: 6, desc: "+15% fire rate." },
     heavy:   { name: "Heavy Rounds",   icon: "🔩", r: 0, max: 6, desc: "+25% bullet damage." },
     reinf:   { name: "Reinforcements", icon: "🪖", r: 0, max: 6, desc: "+2 soldiers at the start of every level." },
-    tuner:   { name: "Gate Tuner",     icon: "🎯", r: 0, max: 4, desc: "Shooting a gate raises its number 35% faster." },
+    tuner:   { name: "Gate Tuner",     icon: "🎯", r: 0, max: 3, desc: "Shooting a gate raises its number 30% faster." },
     bounty:  { name: "Bounty",         icon: "💰", r: 0, max: 5, desc: "+25% gold from everything." },
     plate:   { name: "Blast Plating",  icon: "🧱", r: 0, max: 4, desc: "Crashing into barriers costs 35% fewer soldiers." },
     double:  { name: "Double Barrel",  icon: "🔫", r: 1, max: 2, desc: "Every shot fires one extra bullet." },
@@ -131,9 +131,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     multi:   { name: "Multiplier Gates", icon: "✖️", r: 1, max: 3, desc: "More gates become ×2 and ×3. Shoot ÷ gates to fix them." },
     pierce:  { name: "Piercing",       icon: "➹", r: 1, max: 3, desc: "Bullets pass through one more enemy.", locked: true },
     crit:    { name: "Critical Hits",  icon: "✴️", r: 1, max: 3, desc: "12% chance for a bullet to deal triple damage.", locked: true },
-    medic:   { name: "Field Medic",    icon: "⛑️", r: 1, max: 3, desc: "Regain a soldier every 5 s, up to your starting size.", locked: true },
+    medic:   { name: "Field Medic",    icon: "⛑️", r: 1, max: 3, desc: "Regain a soldier every 8 s (not during boss fights), up to your starting size.", locked: true },
     recruit: { name: "Recruiter",      icon: "🤝", r: 1, max: 3, desc: "Defeated enemies have a 6% chance to join your squad.", locked: true },
-    exec:    { name: "Giant Slayer",   icon: "🗡️", r: 2, max: 3, desc: "+80% damage to bosses, elites and barriers." },
+    exec:    { name: "Giant Slayer",   icon: "🗡️", r: 2, max: 2, desc: "+50% damage to bosses, elites and barriers." },
     rockets: { name: "Rocket Pod",     icon: "🚀", r: 2, max: 3, desc: "Launches a rocket every 2.5 s that blasts a whole crowd.", locked: true },
     wind:    { name: "Second Wind",    icon: "❤️", r: 2, max: 1, desc: "Once per run, revive with 6 soldiers when wiped out.", locked: true },
     clone:   { name: "Cloning Vats",   icon: "🧬", r: 2, max: 2, desc: "Soldiers gained from gates and cages +50%.", locked: true },
@@ -217,9 +217,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   const squadDef = () => SQUADS[(save.run && save.run.squad) || "rookies"] || SQUADS.rookies;
   const fireInterval = () => 0.34 / ((1 + 0.15 * P("rapid") + 0.4 * P("overclock")) * (squadDef().fire || 1));
   const damage = () => (1 + 0.25 * P("heavy")) * (1 + 0.2 * P("overclock"));
-  const bigMult = () => 1 + 0.8 * P("exec");
+  const bigMult = () => 1 + 0.5 * P("exec");
   const goldMult = () => 1 + 0.25 * P("bounty");
-  const gateMult = () => 1 + 0.35 * P("tuner");
+  const gateMult = () => 1 + 0.3 * P("tuner");
   const critChance = () => Math.min(0.5, 0.12 * P("crit"));
   const startCount = () => Math.max(1, 1 + 2 * P("reinf") + save.upg.vet + (squadDef().start || 0));
 
@@ -231,7 +231,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   // ================================================================ run structure
   function difficulty(ante, lvl) {
-    let d = 1 + (ante - 1) * 1.15 + lvl * 0.4;
+    let d = 1 + (ante - 1) * 1.35 + lvl * 0.45;
     if (ante > ANTES) d += (ante - ANTES) * 1.1; // endless ramps harder
     return d;
   }
@@ -278,7 +278,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     ];
     const pattern = templates[Math.floor(rnd() * templates.length)];
     const swarm = has("swarm") ? 2 : 1;
-    const grow = Math.pow(1.19, d - 1);  // the ante ups: everything gets tougher exponentially
+    const grow = Math.pow(1.24, d - 1);  // the ante ups: everything gets tougher exponentially
     const hpMul = (has("armored") ? 1.6 : 1) * (has("swarm") ? 0.6 : 1) * grow;
     const multChance = (ante >= 2 ? 0.1 : 0) + 0.18 * P("multi");
     let z = 24, i = 0, firstGate = true;
@@ -417,7 +417,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     sfx("hit");
     if (P("recruit") && G.count < MAX_SQUAD && Math.random() < 0.06 * P("recruit")) { G.count++; pop("+1 recruit", G.squadX, 0.5, "#7fd3ff"); }
   }
-  const hitCost = () => 1 + Math.floor(Math.max(0, G.L.d - 1) / 2.5);
+  const hitCost = () => Math.max(2 + Math.floor(Math.max(0, G.L.d - 1) / 2), Math.ceil(G.count * 0.04));
   function hurt(n, blockable) {
     if (blockable && G.shields > 0) {
       G.shields--;
@@ -486,9 +486,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     G.squadX += (G.targetX - G.squadX) * Math.min(1, dt * 14);
 
     // medic
-    if (P("medic")) {
+    if (P("medic") && !(G.boss && G.boss.z < 16)) {
       G.medicClock += dt;
-      const every = 5 / (1 + 0.4 * (P("medic") - 1));
+      const every = 8 / (1 + 0.4 * (P("medic") - 1));
       if (G.medicClock >= every) { G.medicClock = 0; if (G.count < G.startCount) { G.count++; pop("+1", G.squadX, 0.5, "#9dffb0"); } }
     }
 
@@ -548,7 +548,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
         if (!b.summoned && b.hp < b.maxHp * 0.5) {
           b.summoned = true;
           const n = 4 + Math.round(G.L.d);
-          for (let k = 0; k < n; k++) G.enemies.push({ x: b.x + (Math.random() * 2 - 1) * 1.5, z: b.z - 0.5 - Math.random(), hp: (0.8 + G.L.d * 0.55) * Math.pow(1.19, G.L.d - 1), maxHp: 1, speed: (1.6 + Math.random()) * G.frenzy, phase: Math.random() * 6, run: true });
+          for (let k = 0; k < n; k++) G.enemies.push({ x: b.x + (Math.random() * 2 - 1) * 1.5, z: b.z - 0.5 - Math.random(), hp: (0.8 + G.L.d * 0.55) * Math.pow(1.24, G.L.d - 1), maxHp: 1, speed: (1.6 + Math.random()) * G.frenzy, phase: Math.random() * 6, run: true });
           pop("MINIONS!", b.x, b.z, "#ff8a8a", 3.5);
         }
       }
