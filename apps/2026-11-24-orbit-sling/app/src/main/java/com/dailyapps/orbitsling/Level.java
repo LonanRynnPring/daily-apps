@@ -2,16 +2,24 @@ package com.dailyapps.orbitsling;
 
 import java.util.Random;
 
-/** A procedurally generated, verified-solvable gravity puzzle. Probes land on planets and can hop between them. */
+/**
+ * A procedurally generated, verified-solvable gravity puzzle. Probes land on planets and can hop
+ * between them. Later levels add moons, wormholes, a drifting target and rotating shields.
+ * The world clock only runs while the probe flies, so every shot is fully predictable.
+ */
 final class Level {
     static final float W = 1.4f;
     static final float DT = 0.01f;
     static final float SPEED = 4f;
     static final float MAXPULL = 0.45f;
     static final int MAXP = 6;
+    static final int MAXM = 2;
+    static final int MAXB = 2;
     private static final int SOLVER_CAP = 1500;
     private static final int BUCKETS = 12;
     static final int ORBIT_CAP = 6000;
+
+    static final int FLYING = 0, TARGET = 1, LANDED = 2, LOST = 3, CRASHED = 5;
 
     interface Stop {
         boolean stop();
@@ -28,19 +36,90 @@ final class Level {
     final float[] pr = new float[MAXP];
     final float[] pg = new float[MAXP];
 
-    /** The flying probe. step() returns 0 flying, 1 reached target, 2 landed on a planet, 3 lost in space. */
+    // moons: orbit a planet, pull the probe and destroy it on contact
+    int mN;
+    final int[] mParent = new int[MAXM];
+    final float[] mDist = new float[MAXM];
+    final float[] mR = new float[MAXM];
+    final float[] mG = new float[MAXM];
+    final float[] mW = new float[MAXM];
+    final float[] mPh = new float[MAXM];
+
+    // wormhole pair
+    boolean worm;
+    float wax, way, wbx, wby;
+    float wr = 0.05f;
+
+    // drifting target (circles its anchor tx, ty)
+    float tOrb, tW, tPh;
+
+    // rotating shield arcs; centre -1 = target anchor, otherwise planet index
+    int bN;
+    final int[] bC = new int[MAXB];
+    final float[] bR = new float[MAXB];
+    final float[] bGap = new float[MAXB];
+    final float[] bW = new float[MAXB];
+    final float[] bPh = new float[MAXB];
+    static final float BELT_HALF = 0.011f;
+
+    int boosts;
+
+    float moonX(int i, float t) {
+        return px[mParent[i]] + mDist[i] * (float) Math.cos(mPh[i] + mW[i] * t);
+    }
+
+    float moonY(int i, float t) {
+        return py[mParent[i]] + mDist[i] * (float) Math.sin(mPh[i] + mW[i] * t);
+    }
+
+    float targetX(float t) {
+        return tOrb == 0f ? tx : tx + tOrb * (float) Math.cos(tPh + tW * t);
+    }
+
+    float targetY(float t) {
+        return tOrb == 0f ? ty : ty + tOrb * (float) Math.sin(tPh + tW * t);
+    }
+
+    float beltCX(int i) {
+        return bC[i] < 0 ? tx : px[bC[i]];
+    }
+
+    float beltCY(int i) {
+        return bC[i] < 0 ? ty : py[bC[i]];
+    }
+
+    /** Angle (radians) of the middle of belt i's gap at time t. */
+    float beltGapAngle(int i, float t) {
+        return bPh[i] + bW[i] * t;
+    }
+
+    boolean hasFeatures() {
+        return mN > 0 || worm || tOrb > 0f || bN > 0;
+    }
+
+    /** The flying probe. step() returns FLYING, TARGET, LANDED, LOST or CRASHED. */
     static final class Probe {
         float x, y, vx, vy;
+        float t;
         int steps;
         int landed = -1;
+        boolean inWorm;
+        boolean warped;
 
-        void reset(float nx, float ny, float nvx, float nvy) {
+        void reset(float nx, float ny, float nvx, float nvy, float clock) {
             x = nx;
             y = ny;
             vx = nvx;
             vy = nvy;
+            t = clock;
             steps = 0;
             landed = -1;
+            inWorm = false;
+            warped = false;
+        }
+
+        float speed() {
+            return (float) Math.sqrt(vx * vx + vy * vy);
         }
 
         int step(Level l) {
@@ -54,14 +133,44 @@ final class Level {
                 ax += l.pg[i] * dx * inv;
                 ay += l.pg[i] * dy * inv;
             }
+            for (int i = 0; i < l.mN; i++) {
+                float dx = l.moonX(i, t) - x;
+                float dy = l.moonY(i, t) - y;
+                float d2 = dx * dx + dy * dy + 0.0004f;
+                float inv = (float) (1.0 / (d2 * Math.sqrt(d2)));
+                ax += l.mG[i] * dx * inv;
+                ay += l.mG[i] * dy * inv;
+            }
             vx += ax * DT;
             vy += ay * DT;
             x += vx * DT;
             y += vy * DT;
             steps++;
-            float ex = x - l.tx;
-            float ey = y - l.ty;
-            if (ex * ex + ey * ey < l.tr * l.tr) return 1;
+            t += DT;
+            warped = false;
+            float ex = x - l.targetX(t);
+            float ey = y - l.targetY(t);
+            if (ex * ex + ey * ey < l.tr * l.tr) return TARGET;
+            if (l.worm) {
+                float da = (x - l.wax) * (x - l.wax) + (y - l.way) * (y - l.way);
+                float db = (x - l.wbx) * (x - l.wbx) + (y - l.wby) * (y - l.wby);
+                float r2 = l.wr * l.wr;
+                if (da < r2 || db < r2) {
+                    if (!inWorm) {
+                        if (da < r2) {
+                            x = l.wbx + (x - l.wax);
+                            y = l.wby + (y - l.way);
+                        } else {
+                            x = l.wax + (x - l.wbx);
+                            y = l.way + (y - l.wby);
+                        }
+                        inWorm = true;
+                        warped = true;
+                    }
+                } else {
+                    inWorm = false;
+                }
+            }
             for (int i = 0; i < l.n; i++) {
                 float dx = x - l.px[i];
                 float dy = y - l.py[i];
@@ -79,18 +188,33 @@ final class Level {
                     vx = 0f;
                     vy = 0f;
                     landed = i;
-                    return 2;
+                    return LANDED;
                 }
             }
-            if (x < -0.5f || x > W + 0.5f || y < -0.5f || y > l.h + 0.5f) return 3;
-            return 0;
+            for (int i = 0; i < l.mN; i++) {
+                float dx = x - l.moonX(i, t);
+                float dy = y - l.moonY(i, t);
+                if (dx * dx + dy * dy < l.mR[i] * l.mR[i]) return CRASHED;
+            }
+            for (int i = 0; i < l.bN; i++) {
+                float dx = x - l.beltCX(i);
+                float dy = y - l.beltCY(i);
+                float r = (float) Math.sqrt(dx * dx + dy * dy);
+                if (Math.abs(r - l.bR[i]) < BELT_HALF) {
+                    double rel = Math.atan2(dy, dx) - l.beltGapAngle(i, t);
+                    rel = Math.IEEEremainder(rel, 2 * Math.PI);
+                    if (Math.abs(rel) > l.bGap[i] / 2f) return CRASHED;
+                }
+            }
+            if (x < -0.5f || x > W + 0.5f || y < -0.5f || y > l.h + 0.5f) return LOST;
+            return FLYING;
         }
     }
 
     static int planetCount(int num) {
         if (num <= 3) return 3;
         if (num <= 8) return 4;
-        if (num <= 16) return 5;
+        if (num <= 40) return 5;
         return 6;
     }
 
@@ -104,11 +228,26 @@ final class Level {
         return Math.max(3, 60 - 2 * num);
     }
 
+    static int boostsFor(int num) {
+        if (num >= 40) return 2;
+        if (num >= 20) return 1;
+        return 0;
+    }
+
     static Level make(int num, float height) {
+        return make(num, height, num * 7919L + 13L);
+    }
+
+    /** Daily challenge: difficulty from the weekday, layout from the date. */
+    static Level makeDaily(int yyyymmdd, int difficulty, float height) {
+        return make(difficulty, height, yyyymmdd * 1000003L + 77L);
+    }
+
+    private static Level make(int num, float height, long seedBase) {
         Level best = null;
         Level last = null;
         for (int att = 0; att < 40; att++) {
-            Level l = build(num, att, height);
+            Level l = build(num, att, height, seedBase);
             last = l;
             if (l.n < 2) continue;
             int par = l.solve(num >= 2 && att < 28);
@@ -120,15 +259,15 @@ final class Level {
         return best != null ? best : last;
     }
 
-    private static Level build(int num, int att, float height) {
-        Random r = new Random(num * 7919L + att * 104729L + 13L);
+    private static Level build(int num, int att, float height, long seedBase) {
+        Random r = new Random(seedBase + att * 104729L);
         Level l = new Level();
         l.h = height;
         l.sx = W * (0.07f + r.nextFloat() * 0.11f);
         l.sy = height * (0.14f + r.nextFloat() * 0.72f);
         l.tx = W * (0.80f + r.nextFloat() * 0.13f);
         l.ty = height * (0.14f + r.nextFloat() * 0.72f);
-        l.tr = Math.max(0.042f, 0.065f - num * 0.0008f);
+        l.tr = Math.max(0.042f, 0.065f - Math.min(num, 30) * 0.0008f);
         int count = planetCount(num);
         for (int i = 0; i < count; i++) {
             for (int tries = 0; tries < 40; tries++) {
@@ -163,7 +302,124 @@ final class Level {
                 break;
             }
         }
+        l.boosts = boostsFor(num);
+        if (num >= 9 && att < 30) addFeatures(l, num, r);
         return l;
+    }
+
+    private static void addFeatures(Level l, int num, Random r) {
+        int budget = num < 28 ? 2 : 3;
+        boolean wantMove = num == 18 || (num > 18 && r.nextFloat() < 0.4f);
+        boolean wantShield = num == 23 || (num > 23 && r.nextFloat() < 0.4f);
+        boolean wantWorm = num == 9 || (num > 9 && r.nextFloat() < (num < 13 ? 0.4f : 0.35f));
+        int wantMoons = 0;
+        if (num == 13) wantMoons = 1;
+        else if (num > 13 && r.nextFloat() < 0.45f) wantMoons = (num >= 30 && r.nextFloat() < 0.3f) ? 2 : 1;
+        boolean wantPlanetBelt = num >= 35 && r.nextFloat() < 0.3f;
+
+        // drifting target
+        if (wantMove && budget > 0) {
+            float orb = 0.06f + r.nextFloat() * 0.07f;
+            boolean ok = true;
+            for (int j = 0; j < l.n; j++)
+                if (dist(l.tx, l.ty, l.px[j], l.py[j]) < orb + l.tr + l.pr[j] + 0.05f) ok = false;
+            if (l.tx + orb + l.tr > W + 0.02f) ok = false;
+            if (l.ty - orb < 0.05f || l.ty + orb > l.h - 0.05f) ok = false;
+            if (ok) {
+                l.tOrb = orb;
+                l.tW = (0.5f + r.nextFloat() * 0.5f) * (r.nextBoolean() ? 1f : -1f);
+                l.tPh = (float) (r.nextFloat() * 2 * Math.PI);
+                budget--;
+            }
+        }
+        // shield around the target
+        if (wantShield && budget > 0) {
+            float rad = l.tOrb + l.tr + 0.05f + r.nextFloat() * 0.02f;
+            boolean ok = true;
+            for (int j = 0; j < l.n; j++)
+                if (dist(l.tx, l.ty, l.px[j], l.py[j]) < rad + l.pr[j] + 0.03f) ok = false;
+            if (ok) {
+                int b = l.bN++;
+                l.bC[b] = -1;
+                l.bR[b] = rad;
+                l.bGap[b] = (float) Math.toRadians(80 + r.nextFloat() * 40 - Math.min(20, (num - 23) * 0.6f));
+                l.bW[b] = (0.35f + r.nextFloat() * 0.5f) * (r.nextBoolean() ? 1f : -1f);
+                l.bPh[b] = (float) (r.nextFloat() * 2 * Math.PI);
+                budget--;
+            }
+        }
+        // wormhole pair
+        if (wantWorm && budget > 0) {
+            for (int tries = 0; tries < 40; tries++) {
+                float ax = W * (0.22f + r.nextFloat() * 0.25f);
+                float ay = l.h * (0.1f + r.nextFloat() * 0.8f);
+                float bx = W * (0.5f + r.nextFloat() * 0.3f);
+                float by = l.h * (0.1f + r.nextFloat() * 0.8f);
+                if (!clear(l, ax, ay, l.wr + 0.06f) || !clear(l, bx, by, l.wr + 0.06f)) continue;
+                if (dist(ax, ay, bx, by) < 0.4f) continue;
+                l.worm = true;
+                l.wax = ax;
+                l.way = ay;
+                l.wbx = bx;
+                l.wby = by;
+                budget--;
+                break;
+            }
+        }
+        // moons
+        for (int m = 0; m < wantMoons && budget > 0 && l.mN < MAXM; m++) {
+            for (int tries = 0; tries < 20; tries++) {
+                int p = r.nextInt(l.n);
+                if (l.pg[p] <= 0f) continue;
+                boolean used = false;
+                for (int k = 0; k < l.mN; k++) if (l.mParent[k] == p) used = true;
+                if (used) continue;
+                float mr = 0.022f + r.nextFloat() * 0.008f;
+                float d = l.pr[p] + 0.07f + r.nextFloat() * 0.07f;
+                float reach = d + mr + 0.05f;
+                boolean ok = dist(l.px[p], l.py[p], l.sx, l.sy) > reach + 0.04f
+                        && dist(l.px[p], l.py[p], l.tx, l.ty) > reach + l.tOrb + l.tr;
+                for (int j = 0; j < l.n && ok; j++)
+                    if (j != p && dist(l.px[p], l.py[p], l.px[j], l.py[j]) < reach + l.pr[j]) ok = false;
+                if (ok && l.worm && (dist(l.px[p], l.py[p], l.wax, l.way) < reach + l.wr
+                        || dist(l.px[p], l.py[p], l.wbx, l.wby) < reach + l.wr)) ok = false;
+                if (!ok) continue;
+                int k = l.mN++;
+                l.mParent[k] = p;
+                l.mDist[k] = d;
+                l.mR[k] = mr;
+                l.mG[k] = 11f * mr * mr * 1.5f;
+                l.mW[k] = (0.7f + r.nextFloat() * 0.8f) * (r.nextBoolean() ? 1f : -1f);
+                l.mPh[k] = (float) (r.nextFloat() * 2 * Math.PI);
+                break;
+            }
+            if (l.mN > m) budget--;
+        }
+        // asteroid arc guarding a planet
+        if (wantPlanetBelt && budget > 0 && l.bN < MAXB) {
+            for (int tries = 0; tries < 10; tries++) {
+                int p = r.nextInt(l.n);
+                boolean moon = false;
+                for (int k = 0; k < l.mN; k++) if (l.mParent[k] == p) moon = true;
+                if (moon) continue;
+                float rad = l.pr[p] + 0.045f;
+                if (dist(l.px[p], l.py[p], l.sx, l.sy) < rad + 0.05f) continue;
+                int b = l.bN++;
+                l.bC[b] = p;
+                l.bR[b] = rad;
+                l.bGap[b] = (float) Math.toRadians(150 + r.nextFloat() * 60);
+                l.bW[b] = (0.4f + r.nextFloat() * 0.5f) * (r.nextBoolean() ? 1f : -1f);
+                l.bPh[b] = (float) (r.nextFloat() * 2 * Math.PI);
+                break;
+            }
+        }
+    }
+
+    private static boolean clear(Level l, float x, float y, float rad) {
+        if (dist(x, y, l.sx, l.sy) < rad + 0.06f) return false;
+        if (dist(x, y, l.tx, l.ty) < rad + l.tOrb + l.tr + 0.08f) return false;
+        for (int j = 0; j < l.n; j++) if (dist(x, y, l.px[j], l.py[j]) < rad + l.pr[j] + 0.03f) return false;
+        return true;
     }
 
     private static float dist(float ax, float ay, float bx, float by) {
@@ -172,18 +428,18 @@ final class Level {
         return (float) Math.sqrt(dx * dx + dy * dy);
     }
 
-    private int run(Probe p, float x, float y, float vx, float vy) {
-        p.reset(x, y, vx, vy);
-        int st = 0;
-        while (st == 0) {
+    private int run(Probe p, float x, float y, float vx, float vy, float clock) {
+        p.reset(x, y, vx, vy, clock);
+        int st = FLYING;
+        while (st == FLYING) {
             st = p.step(this);
-            if (st == 0 && p.steps >= SOLVER_CAP) return 4;
+            if (st == FLYING && p.steps >= SOLVER_CAP) return 4;
         }
         return st;
     }
 
-    private boolean wins(Probe p, float x, float y, double ang, float v) {
-        return run(p, x, y, (float) (Math.cos(ang) * v), (float) (Math.sin(ang) * v)) == 1;
+    private boolean wins(Probe p, float x, float y, float clock, double ang, float v) {
+        return run(p, x, y, (float) (Math.cos(ang) * v), (float) (Math.sin(ang) * v), clock) == TARGET;
     }
 
     /**
@@ -195,12 +451,13 @@ final class Level {
         if (rejectDirect) {
             double ang = Math.atan2(ty - sy, tx - sx);
             for (int k = 0; k < 10; k++) {
-                if (wins(p, sx, sy, ang, (0.08f + 0.03f * k) * SPEED)) return 0;
+                if (wins(p, sx, sy, 0f, ang, (0.08f + 0.03f * k) * SPEED)) return 0;
             }
         }
         int maxNodes = 1 + n * BUCKETS;
         float[] nx = new float[maxNodes];
         float[] ny = new float[maxNodes];
+        float[] nt = new float[maxNodes];
         int[] depth = new int[maxNodes];
         boolean[][] seen = new boolean[n][BUCKETS];
         int count = 1;
@@ -216,14 +473,14 @@ final class Level {
                 double ang = a * 2.0 * Math.PI / stepsDeg;
                 for (int k = 0; k < 6; k++) {
                     float v = (0.08f + 0.054f * k) * SPEED;
-                    int st = run(p, nx[head], ny[head], (float) (Math.cos(ang) * v), (float) (Math.sin(ang) * v));
-                    if (st == 1) {
+                    int st = run(p, nx[head], ny[head], (float) (Math.cos(ang) * v), (float) (Math.sin(ang) * v), nt[head]);
+                    if (st == TARGET) {
                         double d = 0.035;
-                        if (wins(p, nx[head], ny[head], ang + d, v) && wins(p, nx[head], ny[head], ang - d, v)) {
+                        if (wins(p, nx[head], ny[head], nt[head], ang + d, v) && wins(p, nx[head], ny[head], nt[head], ang - d, v)) {
                             found = depth[head] + 1;
                             wins++;
                         }
-                    } else if (st == 2 && count < maxNodes && found == 0) {
+                    } else if (st == LANDED && count < maxNodes && found == 0) {
                         int pl = p.landed;
                         double la = Math.atan2(p.y - py[pl], p.x - px[pl]);
                         int b = (int) (((la + Math.PI) / (2 * Math.PI)) * BUCKETS);
@@ -233,6 +490,7 @@ final class Level {
                             seen[pl][b] = true;
                             nx[count] = p.x;
                             ny[count] = p.y;
+                            nt[count] = p.t;
                             depth[count] = depth[head] + 1;
                             count++;
                         }
@@ -243,12 +501,12 @@ final class Level {
         return found;
     }
 
-    private int flightScore(Probe p, float x, float y, float vx, float vy) {
-        p.reset(x, y, vx, vy);
+    private int flightScore(Probe p, float x, float y, float vx, float vy, float clock) {
+        p.reset(x, y, vx, vy, clock);
         while (true) {
             int st = p.step(this);
-            if (st == 1) return 0;
-            if (st != 0) return p.steps;
+            if (st == TARGET) return 0;
+            if (st != FLYING) return p.steps;
             if (p.steps >= ORBIT_CAP) return ORBIT_CAP;
         }
     }
@@ -257,7 +515,7 @@ final class Level {
      * Searches for a launch velocity from (x, y) that keeps the probe flying as long as possible
      * (reaching ORBIT_CAP means a stable orbit or endless loop). Returns {vx, vy, steps} or null.
      */
-    float[] findOrbit(float x, float y, long deadline, Stop stop) {
+    float[] findOrbit(float x, float y, float clock, long deadline, Stop stop) {
         Probe p = new Probe();
         int best = -1;
         float bvx = 0f;
@@ -268,7 +526,7 @@ final class Level {
                 float v = (0.08f + 0.041f * k) * SPEED;
                 float vx = (float) (Math.cos(ang) * v);
                 float vy = (float) (Math.sin(ang) * v);
-                int sc = flightScore(p, x, y, vx, vy);
+                int sc = flightScore(p, x, y, vx, vy, clock);
                 if (sc > best) {
                     best = sc;
                     bvx = vx;
@@ -296,7 +554,7 @@ final class Level {
                 vx = (float) (Math.cos(ang) * mag);
                 vy = (float) (Math.sin(ang) * mag);
             }
-            int sc = flightScore(p, x, y, vx, vy);
+            int sc = flightScore(p, x, y, vx, vy, clock);
             if (sc > best) {
                 best = sc;
                 bvx = vx;
@@ -308,12 +566,12 @@ final class Level {
         return new float[]{bvx, bvy, best};
     }
 
-    private int winScore(Probe p, float x, float y, float vx, float vy) {
-        p.reset(x, y, vx, vy);
+    private int winScore(Probe p, float x, float y, float vx, float vy, float clock) {
+        p.reset(x, y, vx, vy, clock);
         while (true) {
             int st = p.step(this);
-            if (st == 1) return p.steps;
-            if (st != 0) return 0;
+            if (st == TARGET) return p.steps;
+            if (st != FLYING) return 0;
             if (p.steps >= ORBIT_CAP) return 0;
         }
     }
@@ -322,7 +580,7 @@ final class Level {
      * Searches for a launch velocity from (x, y) that reaches the target after the longest possible
      * flight. Returns {vx, vy, steps} or null if no shot from here hits the target.
      */
-    float[] findLongShot(float x, float y, long deadline, Stop stop) {
+    float[] findLongShot(float x, float y, float clock, long deadline, Stop stop) {
         Probe p = new Probe();
         int best = 0;
         float bvx = 0f;
@@ -333,7 +591,7 @@ final class Level {
                 float v = (0.08f + 0.0285f * k) * SPEED;
                 float vx = (float) (Math.cos(ang) * v);
                 float vy = (float) (Math.sin(ang) * v);
-                int sc = winScore(p, x, y, vx, vy);
+                int sc = winScore(p, x, y, vx, vy, clock);
                 if (sc > best) {
                     best = sc;
                     bvx = vx;
@@ -361,7 +619,7 @@ final class Level {
                 vx = (float) (Math.cos(ang) * mag);
                 vy = (float) (Math.sin(ang) * mag);
             }
-            int sc = winScore(p, x, y, vx, vy);
+            int sc = winScore(p, x, y, vx, vy, clock);
             if (sc > best) {
                 best = sc;
                 bvx = vx;
