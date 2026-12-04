@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.HapticFeedbackConstants;
@@ -44,6 +45,7 @@ public class GameView extends View {
     private final HashMap<Integer, Level> cache = new HashMap<Integer, Level>();
     private final Synth synth = new Synth();
     private final float[] hsv = new float[3];
+    private final Path path = new Path();
 
     private final float[] starX = new float[90];
     private final float[] starY = new float[90];
@@ -302,7 +304,7 @@ public class GameView extends View {
     }
 
     private void loadGhost() {
-        String g = prefs.getString("ghost_" + k(), "");
+        String g = prefs.getString("ghost2_" + k(), "");
         int cnt = 0;
         for (int i = 0; i < g.length(); i++) if (g.charAt(i) == ';') cnt++;
         ghostX = new float[cnt];
@@ -342,7 +344,7 @@ public class GameView extends View {
             if (Float.isNaN(runX[i])) sb.append("|;");
             else sb.append(String.format(Locale.US, "%.3f,%.3f;", runX[i], runY[i]));
         }
-        prefs.edit().putString("ghost_" + k(), sb.toString()).apply();
+        prefs.edit().putString("ghost2_" + k(), sb.toString()).apply();
     }
 
     private void recordRun(float x, float y) {
@@ -547,7 +549,7 @@ public class GameView extends View {
         }
         e.apply();
         if (prevBestShots == 0 || shots <= prevBestShots) saveGhost();
-        float tx = lv.targetX(probe.t), ty = lv.targetY(probe.t);
+        float tx = lv.hoopX(probe.t, 0.5f), ty = lv.hoopY(probe.t, 0.5f);
         burst(tx, ty, 70, 0.9f, 0xFF69F0AE, 1.2f);
         burst(tx, ty, 40, 0.5f, 0xFFFFD54F, 1.4f);
         shakeAmp = dp(4);
@@ -567,7 +569,12 @@ public class GameView extends View {
         state = FAIL;
         failTimer = why == Level.CRASHED ? 1.0f : 0.7f;
         buzz(HapticFeedbackConstants.LONG_PRESS);
-        if (why == Level.CRASHED) {
+        if (why == Level.STUCK) {
+            failText = "Stopped on the lawn – go through the hoop";
+            addInt("g_lost", 1);
+            burst(probe.x, probe.y, 12, 0.15f, 0xFF81C784, 0.5f);
+            synth.play(Synth.SINE, 300f, 120f, 0.3f, 0.3f);
+        } else if (why == Level.CRASHED) {
             failText = "Destroyed!";
             addInt("g_crash", 1);
             burst(probe.x, probe.y, 50, 0.7f, 0xFFFF7043, 0.9f);
@@ -722,6 +729,12 @@ public class GameView extends View {
                     buzz(HapticFeedbackConstants.KEYBOARD_TAP);
                     synth.play(Synth.TRI, 180f, 1400f, 0.35f, 0.3f);
                 }
+                if (probe.bounced) {
+                    burst(probe.bounceX, probe.bounceY, 10, 0.25f, 0xFFA5D6A7, 0.45f);
+                    buzz(HapticFeedbackConstants.KEYBOARD_TAP);
+                    synth.play(Synth.TRI, 520f, 300f, 0.08f, 0.35f);
+                    synth.play(Synth.NOISE, 2000f, 600f, 0.05f, 0.2f);
+                }
                 if (probe.steps % 2 == 0) addTrail();
                 if (probe.steps % 5 == 0) recordRun(probe.x, probe.y);
                 if (st == Level.TARGET) {
@@ -730,7 +743,7 @@ public class GameView extends View {
                 } else if (st == Level.LANDED) {
                     recordRun(probe.x, probe.y);
                     land();
-                } else if (st == Level.LOST || st == Level.CRASHED) {
+                } else if (st == Level.LOST || st == Level.CRASHED || st == Level.STUCK) {
                     fail(st);
                 }
             }
@@ -1040,7 +1053,7 @@ public class GameView extends View {
         switch (n) {
             case 9: return "wormhole";
             case 13: return "moon";
-            case 18: return "drift";
+            case 18: return "spin";
             case 20: return "boost";
             case 23: return "shield";
             default: return "";
@@ -1165,21 +1178,9 @@ public class GameView extends View {
             }
         }
 
-        // target (drifting) and its orbit
-        if (lv.tOrb > 0f) dottedCircle(c, wx(lv.tx), wy(lv.ty), lv.tOrb * sc, 0x5500E676);
-        float tcx = wx(lv.targetX(viewT));
-        float tcy = wy(lv.targetY(viewT));
-        float trp = lv.tr * sc;
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0x2200E676);
-        c.drawCircle(tcx, tcy, trp * (2.2f + pulse * 0.5f), paint);
-        paint.setColor(0x4400E676);
-        c.drawCircle(tcx, tcy, trp * 1.5f, paint);
-        paint.setColor(0xFF00E676);
-        c.drawCircle(tcx, tcy, trp * 0.45f, paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(2));
-        c.drawCircle(tcx, tcy, trp * (1.0f + pulse * 0.2f), paint);
+        // lawn planet with the back of the croquet hoop
+        drawLawn(c, viewT, sc, pulse);
+        drawHoop(c, viewT, sc, false, pulse);
 
         // wormholes
         if (lv.worm) {
@@ -1347,6 +1348,8 @@ public class GameView extends View {
             paint.setColor(((int) (220 * (1f - f)) << 24) | 0xFFFFFF);
             c.drawCircle(wx(flashX), wy(flashY), dp(6) + f * dp(30), paint);
         }
+        // front of the hoop goes over the probe so it looks like it passes through
+        drawHoop(c, viewT, sc, true, pulse);
         c.restore();
 
         // off-screen pointer
@@ -1390,6 +1393,92 @@ public class GameView extends View {
         if (state == WON) drawWin(c);
     }
 
+    private void drawLawn(Canvas c, float t, float sc, float pulse) {
+        float cx = wx(lv.hx), cy = wy(lv.hy), rr = lv.hr * sc;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x1466BB6A);
+        c.drawCircle(cx, cy, rr * 3.2f, paint);
+        paint.setColor(0x2266BB6A);
+        c.drawCircle(cx, cy, rr * 1.8f, paint);
+        paint.setColor(0xFF43A047);
+        c.drawCircle(cx, cy, rr, paint);
+        // mown stripes that turn with the planet
+        c.save();
+        path.reset();
+        path.addCircle(cx, cy, rr, Path.Direction.CW);
+        c.clipPath(path);
+        c.rotate((float) Math.toDegrees(lv.hoopAngle(t)), cx, cy);
+        paint.setColor(0xFF66BB6A);
+        float band = rr / 3f;
+        for (int i = -3; i < 3; i += 2) c.drawRect(cx - rr, cy + i * band, cx + rr, cy + (i + 1) * band, paint);
+        c.restore();
+        paint.setColor(0x44FFFFFF);
+        c.drawCircle(cx - rr * 0.3f, cy - rr * 0.3f, rr * 0.35f, paint);
+        paint.setColor(0x33000000);
+        c.drawCircle(cx + rr * 0.35f, cy + rr * 0.35f, rr * 0.5f, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(1.2f));
+        paint.setColor(0x66A5D6A7);
+        c.drawCircle(cx, cy, rr * (1.25f + 0.1f * pulse), paint);
+    }
+
+    /** Draws the hoop in slight perspective: back half first, front leg and arch after the probe. */
+    private void drawHoop(Canvas c, float t, float sc, boolean front, float pulse) {
+        double a = lv.hoopAngle(t);
+        float nx = (float) Math.cos(a), ny = (float) Math.sin(a);
+        float tx = -ny, ty = nx;
+        float bx = lv.hx + nx * lv.hr, by = lv.hy + ny * lv.hr;
+        float hh = lv.hh, w = hh * 0.42f;
+        float ccx = bx + nx * (hh - w), ccy = by + ny * (hh - w);
+        float stroke = Math.max(dp(2.2f), sc * 0.009f);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        if (!front) {
+            // glowing opening
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(((int) (0x30 + 0x30 * pulse) << 24) | 0x00E676);
+            path.reset();
+            path.moveTo(wx(bx - tx * w), wy(by - ty * w));
+            for (int i = 0; i <= 12; i++) {
+                double th = Math.PI - i * Math.PI / 12;
+                path.lineTo(wx(ccx + tx * w * (float) Math.cos(th) + nx * w * (float) Math.sin(th)),
+                        wy(ccy + ty * w * (float) Math.cos(th) + ny * w * (float) Math.sin(th)));
+            }
+            path.lineTo(wx(bx + tx * w), wy(by + ty * w));
+            path.close();
+            c.drawPath(path, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            paint.setColor(0xFF9EA7B0);
+            // back leg and back half of the arch
+            c.drawLine(wx(bx - tx * w), wy(by - ty * w), wx(ccx - tx * w), wy(ccy - ty * w), paint);
+            arc(c, ccx, ccy, tx, ty, nx, ny, w, Math.PI / 2, Math.PI);
+        } else {
+            paint.setStrokeWidth(stroke);
+            paint.setColor(0xFFFFFFFF);
+            c.drawLine(wx(bx + tx * w), wy(by + ty * w), wx(ccx + tx * w), wy(ccy + ty * w), paint);
+            arc(c, ccx, ccy, tx, ty, nx, ny, w, 0, Math.PI / 2);
+            // little peg feet
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF2E7D32);
+            c.drawCircle(wx(bx + tx * w), wy(by + ty * w), stroke * 0.9f, paint);
+        }
+        paint.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    private void arc(Canvas c, float ccx, float ccy, float tx, float ty, float nx, float ny, float w, double a0, double a1) {
+        int seg = 8;
+        float lx = 0, ly = 0;
+        for (int i = 0; i <= seg; i++) {
+            double th = a0 + (a1 - a0) * i / seg;
+            float x = wx(ccx + tx * w * (float) Math.cos(th) + nx * w * (float) Math.sin(th));
+            float y = wy(ccy + ty * w * (float) Math.cos(th) + ny * w * (float) Math.sin(th));
+            if (i > 0) c.drawLine(lx, ly, x, y, paint);
+            lx = x;
+            ly = y;
+        }
+    }
+
     private void drawWorm(Canvas c, float cx, float cy, float r, int col, float dir) {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0x22000000 | (col & 0xFFFFFF));
@@ -1427,20 +1516,21 @@ public class GameView extends View {
             text(c, "Boost " + b, w / 2f, y3, dp(12), 0xFFFFB74D, Paint.Align.CENTER);
             y3 += dp(16);
         }
-        boolean moving = lv.mN > 0 || lv.tOrb > 0f || lv.bN > 0;
+        boolean moving = lv.mN > 0 || lv.hW != 0f || lv.bN > 0;
         if (moving && (state == AIM || state == SEARCH)) {
             text(c, "⏸ time is frozen while you aim", w / 2f, y3, dp(11), 0xFF7FA0C0, Paint.Align.CENTER);
         }
         if (shots == 0 && state == AIM && !dragging) {
             String hint = null;
             int col = 0xFFFFE082;
-            if (key == 1) hint = "Drag back, release to sling. You can land on planets!";
+            if (key == 1) hint = "Sling the probe through the hoop on the green planet";
+            else if (key == 2) hint = "Land on planets to hop. The lawn is bouncy, skim it!";
             else if (key >= 5 && key < 9) {
                 hint = "Red worlds push the probe away";
                 col = 0xFFFF8A80;
             } else if (key == 9) hint = "Fly into a wormhole to pop out of its twin";
             else if (key == 13) hint = "Moons circle while you fly – don't hit one";
-            else if (key == 18) hint = "The target drifts along its dotted orbit";
+            else if (key == 18) hint = "The lawn planet spins, carrying the hoop round";
             else if (key == 20) hint = "New: tap while flying to boost";
             else if (key == 23) hint = "Slip through the gap in the spinning shield";
             else if (key < 0 && prefs.getInt("bs_" + k(), 0) == 0) hint = "One new puzzle every day – keep your streak going";
@@ -1459,7 +1549,7 @@ public class GameView extends View {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xB3050714);
         c.drawRect(0, 0, w, h, paint);
-        text(c, key > 0 ? "ORBIT COMPLETE" : "DAILY COMPLETE", w / 2f, h * 0.22f, dp(28), 0xFFFFFFFF, Paint.Align.CENTER);
+        text(c, key > 0 ? "THROUGH THE HOOP!" : "DAILY COMPLETE", w / 2f, h * 0.22f, dp(28), 0xFFFFFFFF, Paint.Align.CENTER);
         text(c, stars(lastStars), w / 2f, h * 0.22f + dp(64), dp(52), 0xFFFFD54F, Paint.Align.CENTER);
         String shotsLine = shots + (shots == 1 ? " shot" : " shots");
         if (prevBestShots == 0) shotsLine += "  ·  first clear";

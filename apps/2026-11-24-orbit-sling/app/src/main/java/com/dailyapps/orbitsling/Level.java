@@ -19,7 +19,7 @@ final class Level {
     private static final int BUCKETS = 12;
     static final int ORBIT_CAP = 6000;
 
-    static final int FLYING = 0, TARGET = 1, LANDED = 2, LOST = 3, CRASHED = 5;
+    static final int FLYING = 0, TARGET = 1, LANDED = 2, LOST = 3, CRASHED = 5, STUCK = 6;
 
     interface Stop {
         boolean stop();
@@ -50,8 +50,9 @@ final class Level {
     float wax, way, wbx, wby;
     float wr = 0.05f;
 
-    // drifting target (circles its anchor tx, ty)
-    float tOrb, tW, tPh;
+    // the lawn planet carrying the croquet hoop (the goal); the probe bounces off it
+    float hx, hy, hr, hg, ha, hW;
+    float hh = 0.09f;
 
     // rotating shield arcs; centre -1 = target anchor, otherwise planet index
     int bN;
@@ -72,20 +73,26 @@ final class Level {
         return py[mParent[i]] + mDist[i] * (float) Math.sin(mPh[i] + mW[i] * t);
     }
 
-    float targetX(float t) {
-        return tOrb == 0f ? tx : tx + tOrb * (float) Math.cos(tPh + tW * t);
+    /** Direction (radians) the hoop points out of the lawn planet at time t. */
+    float hoopAngle(float t) {
+        return ha + hW * t;
     }
 
-    float targetY(float t) {
-        return tOrb == 0f ? ty : ty + tOrb * (float) Math.sin(tPh + tW * t);
+    /** Point on the hoop's centre line, at height f (0 = ground, 1 = top of the arch). */
+    float hoopX(float t, float f) {
+        return hx + (hr + hh * f) * (float) Math.cos(hoopAngle(t));
+    }
+
+    float hoopY(float t, float f) {
+        return hy + (hr + hh * f) * (float) Math.sin(hoopAngle(t));
     }
 
     float beltCX(int i) {
-        return bC[i] < 0 ? tx : px[bC[i]];
+        return bC[i] < 0 ? hx : px[bC[i]];
     }
 
     float beltCY(int i) {
-        return bC[i] < 0 ? ty : py[bC[i]];
+        return bC[i] < 0 ? hy : py[bC[i]];
     }
 
     /** Angle (radians) of the middle of belt i's gap at time t. */
@@ -94,7 +101,7 @@ final class Level {
     }
 
     boolean hasFeatures() {
-        return mN > 0 || worm || tOrb > 0f || bN > 0;
+        return mN > 0 || worm || hW != 0f || bN > 0;
     }
 
     /** The flying probe. step() returns FLYING, TARGET, LANDED, LOST or CRASHED. */
@@ -105,6 +112,8 @@ final class Level {
         int landed = -1;
         boolean inWorm;
         boolean warped;
+        boolean bounced;
+        float bounceX, bounceY;
 
         void reset(float nx, float ny, float nvx, float nvy, float clock) {
             x = nx;
@@ -116,10 +125,25 @@ final class Level {
             landed = -1;
             inWorm = false;
             warped = false;
+            bounced = false;
         }
 
         float speed() {
             return (float) Math.sqrt(vx * vx + vy * vy);
+        }
+
+        private static boolean crosses(float ax, float ay, float bx, float by,
+                                       float cx, float cy, float dx, float dy) {
+            float d1 = cross(cx, cy, dx, dy, ax, ay);
+            float d2 = cross(cx, cy, dx, dy, bx, by);
+            if ((d1 > 0f) == (d2 > 0f)) return false;
+            float d3 = cross(ax, ay, bx, by, cx, cy);
+            float d4 = cross(ax, ay, bx, by, dx, dy);
+            return (d3 > 0f) != (d4 > 0f);
+        }
+
+        private static float cross(float ax, float ay, float bx, float by, float px, float py) {
+            return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
         }
 
         int step(Level l) {
@@ -141,16 +165,52 @@ final class Level {
                 ax += l.mG[i] * dx * inv;
                 ay += l.mG[i] * dy * inv;
             }
+            {
+                float dx = l.hx - x;
+                float dy = l.hy - y;
+                float d2 = dx * dx + dy * dy + 0.0004f;
+                float inv = (float) (1.0 / (d2 * Math.sqrt(d2)));
+                ax += l.hg * dx * inv;
+                ay += l.hg * dy * inv;
+            }
             vx += ax * DT;
             vy += ay * DT;
+            float ox = x, oy = y;
             x += vx * DT;
             y += vy * DT;
             steps++;
             t += DT;
             warped = false;
-            float ex = x - l.targetX(t);
-            float ey = y - l.targetY(t);
-            if (ex * ex + ey * ey < l.tr * l.tr) return TARGET;
+            bounced = false;
+            // through the hoop: the step crosses the hoop's centre line between ground and arch
+            if (crosses(ox, oy, x, y, l.hoopX(t, 0f), l.hoopY(t, 0f), l.hoopX(t, 1f), l.hoopY(t, 1f))) return TARGET;
+            {
+                float dx = x - l.hx;
+                float dy = y - l.hy;
+                float d2 = dx * dx + dy * dy;
+                if (d2 < l.hr * l.hr) {
+                    float d = (float) Math.sqrt(d2);
+                    if (d < 1e-5f) {
+                        dx = 0f;
+                        dy = -1f;
+                        d = 1f;
+                    }
+                    float nx = dx / d, ny = dy / d;
+                    x = l.hx + nx * (l.hr + 0.003f);
+                    y = l.hy + ny * (l.hr + 0.003f);
+                    float vn = vx * nx + vy * ny;
+                    if (vn < 0f) {
+                        float out = -vn * 0.6f;
+                        if (out < 0.22f) return STUCK;
+                        float tvx = vx - vn * nx, tvy = vy - vn * ny;
+                        vx = tvx * 0.88f + nx * out;
+                        vy = tvy * 0.88f + ny * out;
+                        bounced = true;
+                        bounceX = x;
+                        bounceY = y;
+                    }
+                }
+            }
             if (l.worm) {
                 float da = (x - l.wax) * (x - l.wax) + (y - l.way) * (y - l.way);
                 float db = (x - l.wbx) * (x - l.wbx) + (y - l.wby) * (y - l.wby);
@@ -268,6 +328,29 @@ final class Level {
         l.tx = W * (0.80f + r.nextFloat() * 0.13f);
         l.ty = height * (0.14f + r.nextFloat() * 0.72f);
         l.tr = Math.max(0.042f, 0.065f - Math.min(num, 30) * 0.0008f);
+        // lawn planet with the hoop, placed so the hoop's middle sits where the old target was
+        l.hr = 0.05f + r.nextFloat() * 0.025f;
+        l.hh = Math.max(0.07f, 0.1f - Math.min(num, 40) * 0.0006f);
+        l.hg = 8f * l.hr * l.hr;
+        boolean placed = false;
+        for (int tries = 0; tries < 30 && !placed; tries++) {
+            double a = tries < 25 ? r.nextDouble() * 2 * Math.PI : Math.PI;
+            float off = l.hr + l.hh * 0.5f;
+            float cx = l.tx - (float) Math.cos(a) * off;
+            float cy = l.ty - (float) Math.sin(a) * off;
+            float m = l.hr + 0.03f;
+            if (cx < m || cx > W - m || cy < m || cy > height - m) continue;
+            if (dist(cx, cy, l.sx, l.sy) < l.hr + 0.2f) continue;
+            l.hx = cx;
+            l.hy = cy;
+            l.ha = (float) a;
+            placed = true;
+        }
+        if (!placed) {
+            l.ha = (float) Math.PI;
+            l.hx = l.tx + l.hr + l.hh * 0.5f;
+            l.hy = l.ty;
+        }
         int count = planetCount(num);
         for (int i = 0; i < count; i++) {
             for (int tries = 0; tries < 40; tries++) {
@@ -287,7 +370,7 @@ final class Level {
                     x = W * (0.14f + r.nextFloat() * 0.72f);
                     y = height * (0.10f + r.nextFloat() * 0.80f);
                 }
-                boolean ok = dist(x, y, l.sx, l.sy) > rad + 0.12f && dist(x, y, l.tx, l.ty) > rad + 0.10f;
+                boolean ok = dist(x, y, l.sx, l.sy) > rad + 0.12f && dist(x, y, l.hx, l.hy) > rad + l.hr + l.hh + 0.07f;
                 for (int j = 0; j < l.n && ok; j++) {
                     if (dist(x, y, l.px[j], l.py[j]) < rad + l.pr[j] + 0.09f) ok = false;
                 }
@@ -317,27 +400,17 @@ final class Level {
         else if (num > 13 && r.nextFloat() < 0.45f) wantMoons = (num >= 30 && r.nextFloat() < 0.3f) ? 2 : 1;
         boolean wantPlanetBelt = num >= 35 && r.nextFloat() < 0.3f;
 
-        // drifting target
+        // spinning lawn planet carries the hoop round
         if (wantMove && budget > 0) {
-            float orb = 0.06f + r.nextFloat() * 0.07f;
-            boolean ok = true;
-            for (int j = 0; j < l.n; j++)
-                if (dist(l.tx, l.ty, l.px[j], l.py[j]) < orb + l.tr + l.pr[j] + 0.05f) ok = false;
-            if (l.tx + orb + l.tr > W + 0.02f) ok = false;
-            if (l.ty - orb < 0.05f || l.ty + orb > l.h - 0.05f) ok = false;
-            if (ok) {
-                l.tOrb = orb;
-                l.tW = (0.5f + r.nextFloat() * 0.5f) * (r.nextBoolean() ? 1f : -1f);
-                l.tPh = (float) (r.nextFloat() * 2 * Math.PI);
-                budget--;
-            }
+            l.hW = (0.25f + r.nextFloat() * 0.35f) * (r.nextBoolean() ? 1f : -1f);
+            budget--;
         }
-        // shield around the target
+        // shield around the lawn planet
         if (wantShield && budget > 0) {
-            float rad = l.tOrb + l.tr + 0.05f + r.nextFloat() * 0.02f;
-            boolean ok = true;
+            float rad = l.hr + l.hh + 0.05f + r.nextFloat() * 0.02f;
+            boolean ok = dist(l.hx, l.hy, l.sx, l.sy) > rad + 0.05f;
             for (int j = 0; j < l.n; j++)
-                if (dist(l.tx, l.ty, l.px[j], l.py[j]) < rad + l.pr[j] + 0.03f) ok = false;
+                if (dist(l.hx, l.hy, l.px[j], l.py[j]) < rad + l.pr[j] + 0.03f) ok = false;
             if (ok) {
                 int b = l.bN++;
                 l.bC[b] = -1;
@@ -378,7 +451,7 @@ final class Level {
                 float d = l.pr[p] + 0.07f + r.nextFloat() * 0.07f;
                 float reach = d + mr + 0.05f;
                 boolean ok = dist(l.px[p], l.py[p], l.sx, l.sy) > reach + 0.04f
-                        && dist(l.px[p], l.py[p], l.tx, l.ty) > reach + l.tOrb + l.tr;
+                        && dist(l.px[p], l.py[p], l.hx, l.hy) > reach + l.hr + l.hh;
                 for (int j = 0; j < l.n && ok; j++)
                     if (j != p && dist(l.px[p], l.py[p], l.px[j], l.py[j]) < reach + l.pr[j]) ok = false;
                 if (ok && l.worm && (dist(l.px[p], l.py[p], l.wax, l.way) < reach + l.wr
@@ -417,7 +490,7 @@ final class Level {
 
     private static boolean clear(Level l, float x, float y, float rad) {
         if (dist(x, y, l.sx, l.sy) < rad + 0.06f) return false;
-        if (dist(x, y, l.tx, l.ty) < rad + l.tOrb + l.tr + 0.08f) return false;
+        if (dist(x, y, l.hx, l.hy) < rad + l.hr + l.hh + 0.06f) return false;
         for (int j = 0; j < l.n; j++) if (dist(x, y, l.px[j], l.py[j]) < rad + l.pr[j] + 0.03f) return false;
         return true;
     }
