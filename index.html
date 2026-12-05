@@ -255,7 +255,7 @@ footer a { color: inherit; }
 
   // ---- suggestions go to a Google Form (plain text). The App question can be pre-filled.
   const FORM = "https://docs.google.com/forms/d/e/1FAIpQLSeJR12GkDJvPxGYOT5CZw2_wz5NpZy5WAL3pgLH5B9ogAYKEg/viewform";
-  const APP_ENTRY = ""; // e.g. "entry.123456789"; empty = open the form without pre-filling
+  const APP_ENTRY = "entry.1146602939"; // the form's "App" question
   function formUrl(appName) {
     if (!appName || !APP_ENTRY) return FORM;
     return FORM + "?usp=pp_url&" + APP_ENTRY + "=" + encodeURIComponent(appName);
