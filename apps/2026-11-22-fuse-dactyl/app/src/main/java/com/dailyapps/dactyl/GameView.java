@@ -92,7 +92,7 @@ public class GameView extends View {
     private final RectF btnQuit = new RectF();
     private final RectF btnDud = new RectF();
     private float dudFlash;
-    private Shader bgShader, bodyDark, bodyLit, bodyGold, bodyDud, silver;
+    private Shader bgShader, bgGoldShader, bodyDark, bodyLit, bodyGold, bodyDud, silver;
     private float fuseLen;
 
     // Game state
@@ -230,6 +230,9 @@ public class GameView extends View {
 
         bgShader = new LinearGradient(0, 0, 0, H,
                 new int[]{0xFF6FC3F0, 0xFF9AD8F7, 0xFFDDF3FF},
+                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        bgGoldShader = new LinearGradient(0, 0, 0, H,
+                new int[]{0xFF3FA65A, 0xFF7CCB86, 0xFFD6F2D2},
                 new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
         bodyDark = body(0xFF8E949D, 0xFF2A2D33, 0xFF050506);
         bodyLit = body(0xFFFFA89A, 0xFFE02418, 0xFF7A0804);
@@ -777,7 +780,7 @@ public class GameView extends View {
                     (rnd.nextFloat() - 0.5f) * W * 0.04f * shake);
         }
 
-        p.setShader(bgShader);
+        p.setShader(mode == GOLD && state != MENU ? bgGoldShader : bgShader);
         p.setStyle(Paint.Style.FILL);
         c.drawRect(-W * 0.1f, -H * 0.1f, W * 1.1f, H * 1.1f, p);
         p.setShader(null);
