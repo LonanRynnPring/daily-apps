@@ -47,7 +47,7 @@ public class GameView extends View {
     private static final String[] MODE_NAMES = {"Classic", "Gold Rush", "Time Attack"};
     private static final String[] MODE_DESC = {
             "The original. Miss one fuse and it's over.",
-            "Gold bombs are worth 3. Blue duds fizzle out: don't touch!",
+            "Gold = 3 points. Blue dud? Hit the DUD button, never the bomb!",
             "60 seconds. A missed fuse costs 3 seconds."};
     private static final String[] SCORE_KEYS = {"scores", "scores_gold", "scores_time"};
 
@@ -90,6 +90,8 @@ public class GameView extends View {
     private final RectF nameBtn = new RectF();
     private final RectF btnResume = new RectF();
     private final RectF btnQuit = new RectF();
+    private final RectF btnDud = new RectF();
+    private float dudFlash;
     private Shader bgShader, bodyDark, bodyLit, bodyGold, bodyDud, silver;
     private float fuseLen;
 
@@ -223,6 +225,8 @@ public class GameView extends View {
         nameBtn.set(m * 1.2f, gridTop + panelH * 0.86f, W - m * 1.2f, gridTop + panelH * 0.95f);
         btnResume.set(W * 0.2f, gridTop + panelH * 0.38f, W * 0.8f, gridTop + panelH * 0.52f);
         btnQuit.set(W * 0.2f, gridTop + panelH * 0.58f, W * 0.8f, gridTop + panelH * 0.72f);
+        float dudPad = lcd.height() * 0.28f;
+        btnDud.set(m, lcd.top - dudPad, lcd.left - W * 0.05f, lcd.bottom + dudPad);
 
         bgShader = new LinearGradient(0, 0, 0, H,
                 new int[]{0xFF6FC3F0, 0xFF9AD8F7, 0xFFDDF3FF},
@@ -372,6 +376,88 @@ public class GameView extends View {
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
     }
 
+    private boolean showDudButton() {
+        return mode == GOLD && (state == PLAY || state == READY || state == PAUSED);
+    }
+
+    private boolean anyDudLit() {
+        for (int i = 0; i < N; i++) if (lit[i] && type[i] == DUD) return true;
+        return false;
+    }
+
+    /** DUD button: clears the lit dud closest to fizzling, for a point. */
+    private void pressDud() {
+        int best = -1;
+        for (int i = 0; i < N; i++) {
+            if (lit[i] && type[i] == DUD && (best < 0 || fuse[i] < fuse[best])) best = i;
+        }
+        if (best < 0) {
+            dudFlash = -1f;
+            floatText(btnDud.centerX(), btnDud.top, "No dud!", 0xFFFF8A65);
+            if (sound) Sounds.play(Sounds.miss);
+            return;
+        }
+        int i = best;
+        lit[i] = false;
+        float rt = fuseTotal[i] - fuse[i];
+        rtSum += rt;
+        rtN++;
+        if (rtBest == 0 || rt < rtBest) rtBest = rt;
+        defused++;
+        score++;
+        popColor[i] = 0xFF90CAF9;
+        popT[i] = 0.001f;
+        floatText(cx[i], cy[i] - r, "+1", 0xFFBBDEFB);
+        dudFlash = 1f;
+        if (spawnTimer > 0.15f) spawnTimer = 0.15f;
+        if (sound) Sounds.play(Sounds.defuse);
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    private void drawDudButton(Canvas c) {
+        boolean live = state == PLAY && anyDudLit();
+        float pulse = 0.5f + 0.5f * (float) Math.sin(time * 12f);
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        float rad = btnDud.height() * 0.3f;
+        if (live) {
+            p.setColor(Color.argb((int) (70 + 80 * pulse), 60, 150, 255));
+            rf.set(btnDud.left - 8, btnDud.top - 8, btnDud.right + 8, btnDud.bottom + 8);
+            c.drawRoundRect(rf, rad + 8, rad + 8, p);
+        }
+        int fill = live ? 0xFF2A7FC0 : 0xFF5A7C96;
+        if (dudFlash > 0f) fill = blend(fill, 0xFFFFFFFF, dudFlash * 0.7f);
+        else if (dudFlash < 0f) fill = blend(fill, 0xFFE53935, -dudFlash * 0.8f);
+        p.setColor(fill);
+        c.drawRoundRect(btnDud, rad, rad, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(4);
+        p.setColor(live ? 0xFFE3F2FD : 0x99FFFFFF);
+        c.drawRoundRect(btnDud, rad, rad, p);
+        p.setStyle(Paint.Style.FILL);
+
+        tp.setShader(null);
+        tp.setStyle(Paint.Style.FILL);
+        tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tp.setTextAlign(Paint.Align.CENTER);
+        String s = "DUD  ✕";
+        float size = btnDud.height() * 0.45f;
+        tp.setTextSize(size);
+        float tw = tp.measureText(s);
+        if (tw > btnDud.width() * 0.85f) tp.setTextSize(size * btnDud.width() * 0.85f / tw);
+        tp.setColor(live ? 0xFFFFFFFF : 0xCCFFFFFF);
+        c.drawText(s, btnDud.centerX(), btnDud.centerY() + tp.getTextSize() * 0.35f, tp);
+        tp.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private static int blend(int a, int b, float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        int r = (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * t);
+        int g = (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * t);
+        int bl = (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t);
+        return Color.rgb(r, g, bl);
+    }
+
     private void fizzle(int i) {
         lit[i] = false;
         popColor[i] = 0xFF90CAF9;
@@ -431,6 +517,8 @@ public class GameView extends View {
     }
 
     private void update(float dt) {
+        if (dudFlash > 0f) dudFlash = Math.max(0f, dudFlash - dt / 0.3f);
+        else if (dudFlash < 0f) dudFlash = Math.min(0f, dudFlash + dt / 0.3f);
         for (int k = 0; k < MAX_FLOAT; k++) {
             if (ftT[k] > 0f) {
                 ftT[k] += dt / 0.9f;
@@ -648,7 +736,9 @@ public class GameView extends View {
                 else if (btnQuit.contains(x, y)) toMenu();
                 break;
             case PLAY:
-                if (x >= gridLeft && x < gridRight && y >= gridTop && y < gridBottom) {
+                if (mode == GOLD && btnDud.contains(x, y)) {
+                    pressDud();
+                } else if (x >= gridLeft && x < gridRight && y >= gridTop && y < gridBottom) {
                     int col = (int) ((x - gridLeft) / cw);
                     int row = (int) ((y - gridTop) / ch);
                     if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
@@ -1013,8 +1103,12 @@ public class GameView extends View {
     private void drawLcd(Canvas c) {
         float m = W * 0.06f;
 
-        // Label
+        // Label (or the DUD button while playing Gold Rush)
         String label = mode == GOLD ? "POINTS SCORED" : "BOMBS DEFUSED";
+        if (showDudButton()) {
+            drawDudButton(c);
+            label = null;
+        }
         tp.setShader(null);
         tp.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
         tp.setTextAlign(Paint.Align.LEFT);
@@ -1028,11 +1122,14 @@ public class GameView extends View {
         tp.setStyle(Paint.Style.STROKE);
         tp.setStrokeWidth(size * 0.16f);
         tp.setStrokeJoin(Paint.Join.ROUND);
-        tp.setColor(0xFF4A0A08);
-        c.drawText(label, m, ly, tp);
+        if (label != null) {
+            tp.setColor(0xFF4A0A08);
+            c.drawText(label, m, ly, tp);
+            tp.setStyle(Paint.Style.FILL);
+            tp.setColor(0xFFD8281E);
+            c.drawText(label, m, ly, tp);
+        }
         tp.setStyle(Paint.Style.FILL);
-        tp.setColor(0xFFD8281E);
-        c.drawText(label, m, ly, tp);
         tp.setLetterSpacing(0f);
         tp.setStrokeJoin(Paint.Join.MITER);
 
