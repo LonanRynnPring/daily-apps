@@ -2,9 +2,15 @@
   "note": "Tracks which Google Form suggestions have been shown to the owner and what happened to them. Keyed by the form timestamp. Never stores the suggestion text.",
   "ideas": {
     "05/12/2026 16:41:22": {
-      "status": "pending",
+      "status": "blocked",
       "app": "2026-11-25-laser-bounce",
-      "note": "vague request to improve the app, no specific change given",
+      "note": "too vague to build: no specific change was described",
+      "date": "2026-12-05"
+    },
+    "05/12/2026 16:50:29": {
+      "status": "pending",
+      "app": "2026-11-22-fuse-dactyl",
+      "note": "recolour the background of the gold rush mode to green",
       "date": "2026-12-05"
     }
   }
