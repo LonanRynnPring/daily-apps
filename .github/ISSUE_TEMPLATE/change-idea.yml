@@ -1,0 +1,24 @@
+name: Change idea
+description: Suggest a change to one of the daily apps (plain text only)
+title: "[Idea] "
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the change in plain words. The owner reads every idea and picks which ones get built, so nothing changes automatically.
+  - type: input
+    id: app
+    attributes:
+      label: App
+      description: Which app is this about?
+      placeholder: e.g. Beat Grid
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should change, and why? Text only, please.
+    validations:
+      required: true
