@@ -40,6 +40,18 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Install shared signing key
+        env:
+          KS: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$KS" | base64 -d > ~/.android/debug.keystore
+            echo "Using the shared signing key"
+          else
+            echo "SIGNING_KEYSTORE_B64 secret not set: using a random debug key"
+          fi
+
       - name: Build debug APK
         shell: bash
         working-directory: apps/${{ steps.find.outputs.app }}
