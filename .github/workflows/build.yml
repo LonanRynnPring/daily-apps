@@ -45,8 +45,19 @@ jobs:
           KS: ${{ secrets.SIGNING_KEYSTORE_B64 }}
         run: |
           if [ -n "$KS" ]; then
-            mkdir -p ~/.android
-            printf '%s' "$KS" | base64 -d > ~/.android/debug.keystore
+            printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/signing.keystore"
+            cat > "$RUNNER_TEMP/signing.gradle" <<EOF
+          allprojects {
+              plugins.withId('com.android.application') {
+                  def sc = project.android.signingConfigs.getByName('debug')
+                  sc.storeFile = new File('$RUNNER_TEMP/signing.keystore')
+                  sc.storeType = 'pkcs12'
+                  sc.storePassword = 'android'
+                  sc.keyAlias = 'androiddebugkey'
+                  sc.keyPassword = 'android'
+              }
+          }
+          EOF
             echo "Using the shared signing key"
           else
             echo "SIGNING_KEYSTORE_B64 secret not set: using a random debug key"
@@ -55,7 +66,10 @@ jobs:
       - name: Build debug APK
         shell: bash
         working-directory: apps/${{ steps.find.outputs.app }}
-        run: gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+        run: |
+          INIT=""
+          if [ -f "$RUNNER_TEMP/signing.gradle" ]; then INIT="--init-script $RUNNER_TEMP/signing.gradle"; fi
+          gradle $INIT assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
 
       - name: Save build errors to build-logs branch
         if: failure()
