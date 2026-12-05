@@ -20,7 +20,7 @@ import java.util.Random;
 
 /** Kickback: fire a spinning gun and ride the recoil as far as you can across the desert. */
 public class GameView extends View {
-    private static final int MENU = 0, PLAY = 1, RESULT = 2;
+    private static final int MENU = 0, PLAY = 1, RESULT = 2, ARMORY = 3;
 
     // physics, metres and seconds, y up
     private static final float G = 14f;
@@ -28,20 +28,31 @@ public class GameView extends View {
     private static final float START_ANG = (float) Math.PI + 0.22f;
     private static final float INTRO = 0.55f;
 
-    // upgrades
-    private static final String[] UP_NAMES = {"Bullet Power", "1st Shot Power", "Magazine", "Bounce", "Coin Value", "Crate Ammo"};
-    private static final String[] UP_DESC = {"+5% recoil", "+12% first shot", "+1 round", "springier landings", "+10% coins", "+1 per crate"};
-    private static final int[] UP_MAX = {20, 15, 8, 10, 15, 4};
-    private static final int[] UP_BASE = {60, 40, 150, 80, 100, 180};
-    private static final int[] UP_COL = {0xFFF0675A, 0xFF3FBFAE, 0xFFF0AE3A, 0xFF8C7CF2, 0xFFE59A2F, 0xFF62B357};
+    // upgrades (saved keys up_0..up_5; 3 and 4 are retired)
+    private static final int[] UP_ORDER = {2, 0, 1, 5};
+    private static final String[] UP_NAMES = {"BULLET POWER", "1ST SHOT POWER", "BULLET COUNT", "", "", "AMMO BOOST"};
+    private static final String[] UP_GAIN = {"+5%", "+12%", "+1", "", "", "+10%"};
+    private static final int[] UP_MAX = {20, 15, 10, 0, 0, 10};
+    private static final int[] UP_BASE = {60, 40, 100, 0, 0, 120};
+    private static final int[] UP_COL = {0xFFF0786A, 0xFF3FBFAE, 0xFFF0AE3A, 0, 0, 0xFF9A7CF2};
 
     // colours
     private static final int INK = 0xFF232838;
-    private static final int SAND = 0xFFE2A855;
-    private static final int SAND_LIGHT = 0xFFF2CB82;
-    private static final int SAND_EDGE = 0xFF6E4B3B;
     private static final int COIN = 0xFFF5B935;
     private static final int RED = 0xFFF05A5A;
+    private static final int TEAL = 0xFF46D2B4;
+
+    // biome palettes: sky top, sky mid, sky bottom, mountains, far mesa, far mesa edge, near mesa, near mesa edge,
+    // sand, sand band, ground outline, pebbles, speckles
+    private static final int[][] BIOMES = {
+            {0xFF7FC4AE, 0xFFB9D49C, 0xFFF0DA9E, 0xFFB3B88F, 0xFFEBD9AA, 0xFFD9C08E, 0xFFF3D7A3, 0xFFCDA372, 0xFFE2A855, 0xFFF2CB82, 0xFF6E4B3B, 0xFF7E5B47, 0x55A8642A},
+            {0xFF9CD3C4, 0xFFF0C08E, 0xFFF5A66E, 0xFFE3A07C, 0xFFF0A070, 0xFFD98A5C, 0xFFE58046, 0xFFB85A32, 0xFFD9683A, 0xFFEE8E52, 0xFF6A2E22, 0xFF7A3524, 0x55902A14},
+            {0xFF3A4272, 0xFF9070A0, 0xFFF2A07A, 0xFF7A6390, 0xFF9A7AA8, 0xFF7E5E8E, 0xFFB07A90, 0xFF845468, 0xFF9C6A8A, 0xFFC08AA0, 0xFF3E2640, 0xFF4E3050, 0x55402040}};
+    private static final String[] BIOME_NAMES = {"Dune Sea", "Red Canyon", "Twilight Flats"};
+    private static final float[] BIOME_AT = {0f, 700f, 1500f};
+    private final int[] pal = new int[13];
+    private float canyon;
+    private int skyA, skyB, skyC;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -69,9 +80,10 @@ public class GameView extends View {
     private float contactT = -9, lastShotT = -9, restTime, flashT, introT;
     private boolean intro;
     private float maxX;
-    private int collected, runShots;
+    private int collected, runShots, cratesHit;
     private boolean holding;
-    private float bestAtStart;
+    private int bestAtStart;
+    private int biomeShown;
 
     private final List<float[]> coins = new ArrayList<float[]>();   // x, y, phase
     private final List<float[]> crates = new ArrayList<float[]>();  // x, y, bob
@@ -88,13 +100,13 @@ public class GameView extends View {
     private boolean newBest;
     private float resultT;
 
-    // menu
-    private int viewGun;
+    // menu and armory
     private float shownCoins;
-    private final RectF rFire = new RectF(), rLeft = new RectF(), rRight = new RectF(), rGunCard = new RectF();
-    private final RectF rSound = new RectF(), rBack = new RectF(), rCollect = new RectF();
-    private final RectF[] rUp = new RectF[6];
-    private final float[] upShake = new float[6];
+    private final RectF rFire = new RectF(), rSound = new RectF(), rCollect = new RectF(), rArmory = new RectF(), rArmBack = new RectF();
+    private final RectF[] rUp = new RectF[4];
+    private final float[] upShake = new float[4];
+    private float armScroll, downY, downX, lastMoveY;
+    private boolean dragging;
     private String toast = "";
     private float toastT;
 
@@ -102,11 +114,10 @@ public class GameView extends View {
         super(c);
         prefs = c.getSharedPreferences("kickback", Context.MODE_PRIVATE);
         sounds.enabled = prefs.getBoolean("sound", true);
-        gun = Math.min(prefs.getInt("gun", 0), Guns.COUNT - 1);
+        gun = Math.max(0, Math.min(prefs.getInt("gun", 0), Guns.COUNT - 1));
         if (!unlocked(gun)) gun = 0;
-        viewGun = gun;
         shownCoins = coins();
-        for (int i = 0; i < 6; i++) rUp[i] = new RectF();
+        for (int i = 0; i < 4; i++) rUp[i] = new RectF();
         setKeepScreenOn(true);
         newWorld();
     }
@@ -119,11 +130,16 @@ public class GameView extends View {
 
     private int coins() { return prefs.getInt("coins", 0); }
     private int best() { return prefs.getInt("best", 0); }
-    private int totalDist() { return prefs.getInt("total", 0); }
     private int level(int i) { return prefs.getInt("up_" + i, 0); }
+    private int unlockMask() { return prefs.getInt("unlocked", 1) | 1; }
+    private int seenMask() { return prefs.getInt("seen", 1) | 1; }
 
     private boolean unlocked(int g) {
-        return totalDist() >= Guns.UNLOCK[g];
+        return (unlockMask() & (1 << g)) != 0;
+    }
+
+    private boolean anyUnseen() {
+        return (unlockMask() & ~seenMask()) != 0;
     }
 
     private int cost(int i) {
@@ -131,16 +147,32 @@ public class GameView extends View {
         return (int) (Math.round(c / 5.0) * 5);
     }
 
-    private int magSize() {
-        return Guns.MAG[gun] + level(2) * (gun == 2 ? 3 : 1);
+    private int startAmmo(int g) {
+        return Guns.MAG[g] + level(2) * (Guns.AUTO[g] ? 3 : 1);
     }
 
     private int crateAmmo() {
-        int n = 2 + level(5);
-        return gun == 2 ? n * 3 : n;
+        int n = Guns.AUTO[gun] ? 6 : 2;
+        if (Guns.PERK[gun] == Guns.PERK_AMMO) n += Guns.PERK_VAL[gun] * (Guns.AUTO[gun] ? 3 : 1);
+        if (rnd.nextFloat() < level(5) * 0.1f) n *= 2;
+        return n;
     }
 
-    private float coinMul() { return 1f + 0.1f * level(4); }
+    private float powerMul() {
+        float m = 1f + 0.05f * level(0);
+        if (Guns.PERK[gun] == Guns.PERK_POWER) m += Guns.PERK_VAL[gun] / 100f;
+        return m;
+    }
+
+    private float firstMul() {
+        float m = 1.5f + 0.12f * level(1);
+        if (Guns.PERK[gun] == Guns.PERK_FIRST) m += Guns.PERK_VAL[gun] / 100f;
+        return m;
+    }
+
+    private float coinMul() {
+        return Guns.PERK[gun] == Guns.PERK_COINS ? 1f + Guns.PERK_VAL[gun] / 100f : 1f;
+    }
 
     private static String fmt(int n) {
         return String.format(Locale.US, "%,d", n);
@@ -154,30 +186,26 @@ public class GameView extends View {
         H = h;
         u = w / 360f;
         basePpm = w / 11f;
-        sky = new LinearGradient(0, 0, 0, h, new int[]{0xFF7FC4AE, 0xFFB9D49C, 0xFFF0DA9E}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
         if (ppm == 0) ppm = basePpm;
+        skyA = 0;
         layout();
         snapCamera();
     }
 
     private void layout() {
-        rSound.set(14 * u, 18 * u, 56 * u, 56 * u);
-        rBack.set(12 * u, 20 * u, 54 * u, 62 * u);
-        rGunCard.set(14 * u, 122 * u, W - 14 * u, 270 * u);
-        rLeft.set(18 * u, 150 * u, 62 * u, 220 * u);
-        rRight.set(W - 62 * u, 150 * u, W - 18 * u, 220 * u);
-        float top = 304 * u;
-        float ch = Math.max(56 * u, Math.min(100 * u, (H - top - 150 * u) / 3f - 10 * u));
-        float cw = (W - 38 * u) / 2f;
-        for (int i = 0; i < 6; i++) {
-            int col = i % 2, row = i / 2;
-            float l = 14 * u + col * (cw + 10 * u);
-            float t = top + row * (ch + 10 * u);
-            rUp[i].set(l, t, l + cw, t + ch);
+        rSound.set(W - 50 * u, 18 * u, W - 12 * u, 56 * u);
+        float cw = (W - 28 * u - 3 * 8 * u) / 4f;
+        float ch = 124 * u;
+        float top = Math.max(150 * u, H * 0.3f);
+        for (int i = 0; i < 4; i++) {
+            float l = 14 * u + i * (cw + 8 * u);
+            rUp[i].set(l, top, l + cw, top + ch);
         }
-        float by = Math.max(rUp[5].bottom + 16 * u, H - 124 * u);
-        rFire.set(W / 2f - 125 * u, by, W / 2f + 125 * u, by + 56 * u);
-        float pw = 280 * u, ph = 300 * u;
+        float by = rUp[0].bottom + 26 * u;
+        rFire.set(W / 2f - 115 * u, by, W / 2f + 115 * u, by + 54 * u);
+        rArmory.set(16 * u, H - 112 * u, 100 * u, H - 28 * u);
+        rArmBack.set(16 * u, H - 70 * u, 64 * u, H - 22 * u);
+        float ph = 300 * u;
         float py = (H - ph) / 2f;
         rCollect.set(W / 2f - 100 * u, py + ph - 76 * u, W / 2f + 100 * u, py + ph - 24 * u);
     }
@@ -185,7 +213,7 @@ public class GameView extends View {
     private void newWorld() {
         terrain = new Terrain(rnd.nextLong());
         gx = START_X;
-        gy = Terrain.LEDGE_H + Guns.RADIUS[gun] + 0.02f;
+        gy = Terrain.LEDGE_H + Guns.radius(gun) + 0.02f;
         vx = vy = av = 0;
         ang = START_ANG;
         coins.clear();
@@ -194,7 +222,7 @@ public class GameView extends View {
         parts.clear();
         pops.clear();
         nextCoinX = 10f;
-        nextCrateX = 26f;
+        nextCrateX = 18f;
         maxX = gx;
         snapCamera();
     }
@@ -213,17 +241,17 @@ public class GameView extends View {
     // ------------------------------------------------------------------ run flow
 
     private void startRun() {
-        gun = viewGun;
-        prefs.edit().putInt("gun", gun).apply();
         newWorld();
-        ammo = magSize();
+        ammo = startAmmo(gun);
         first = true;
         collected = 0;
         runShots = 0;
+        cratesHit = 0;
         restTime = 0;
         contactT = time;
         lastShotT = time;
         bestAtStart = best();
+        biomeShown = 0;
         intro = true;
         introT = 0;
         screen = PLAY;
@@ -233,25 +261,39 @@ public class GameView extends View {
         camB = gy - H * 0.55f / ppm;
     }
 
+    private int runDistance() {
+        return Math.max(0, Math.round(maxX - START_X));
+    }
+
+    /** Unlock any gun whose distance has just been reached. */
+    private void checkUnlocks(int dist, boolean announce) {
+        int mask = unlockMask();
+        int add = 0;
+        for (int g = 0; g < Guns.COUNT; g++) if (dist >= Guns.REACH[g] && (mask & (1 << g)) == 0) add |= 1 << g;
+        if (add == 0) return;
+        prefs.edit().putInt("unlocked", mask | add).apply();
+        if (announce) {
+            int last = 0;
+            for (int g = 0; g < Guns.COUNT; g++) if ((add & (1 << g)) != 0) last = g;
+            toast("NEW GUN UNLOCKED: " + Guns.NAMES[last] + "!");
+            sounds.play(Sounds.BEST);
+            pops.add(new Object[]{"NEW GUN!", new float[]{gx, gy + 1.2f, 0f, 0xFFFFD54F}});
+        }
+    }
+
     private void endRun() {
-        runDist = Math.max(0, Math.round(maxX - START_X));
+        runDist = runDistance();
         runCoins = Math.round((runDist * 0.55f + collected * 2) * coinMul());
         newBest = runDist > best();
+        checkUnlocks(runDist, false);
         SharedPreferences.Editor ed = prefs.edit();
         ed.putInt("coins", coins() + runCoins);
-        ed.putInt("total", totalDist() + runDist);
+        ed.putInt("total", prefs.getInt("total", 0) + runDist);
         ed.putInt("runs", prefs.getInt("runs", 0) + 1);
         ed.putInt("shots", prefs.getInt("shots", 0) + runShots);
+        ed.putInt("crates", prefs.getInt("crates", 0) + cratesHit);
         if (newBest) ed.putInt("best", runDist);
-        int before = 0;
-        for (int g = 0; g < Guns.COUNT; g++) if (unlocked(g)) before++;
         ed.apply();
-        int after = 0;
-        for (int g = 0; g < Guns.COUNT; g++) if (unlocked(g)) after++;
-        if (after > before) {
-            viewGun = after - 1;
-            toast("New gun unlocked: " + Guns.NAMES[after - 1] + "!");
-        }
         screen = RESULT;
         resultT = 0;
         holding = false;
@@ -278,8 +320,8 @@ public class GameView extends View {
         ammo--;
         runShots++;
         float bx = (float) Math.cos(ang), by = (float) Math.sin(ang);
-        float mul = 1f + 0.05f * level(0);
-        if (first) mul *= 1.5f + 0.12f * level(1);
+        float mul = powerMul();
+        if (first) mul *= firstMul();
         float dv = Guns.RECOIL[gun] * mul;
         vx -= bx * dv;
         vy -= by * dv;
@@ -287,23 +329,21 @@ public class GameView extends View {
         if (av < -26) av = -26;
         if (av > 26) av = 26;
         float sp = (float) Math.hypot(vx, vy);
-        if (sp > 48) {
-            vx *= 48 / sp;
-            vy *= 48 / sp;
+        if (sp > 50) {
+            vx *= 50 / sp;
+            vy *= 50 / sp;
         }
-        // muzzle position: along the barrel, then towards the top of the slide (away from the grip)
         float gxDir = -by, gyDir = bx;
-        float mx = gx + bx * Guns.MUZZLE[gun] + gxDir * Guns.MUZZLE_Y[gun];
-        float my = gy + by * Guns.MUZZLE[gun] + gyDir * Guns.MUZZLE_Y[gun];
+        float mx = gx + bx * Guns.muzzle(gun) + gxDir * Guns.muzzleY(gun);
+        float my = gy + by * Guns.muzzle(gun) + gyDir * Guns.muzzleY(gun);
         int pel = Guns.PELLETS[gun];
         for (int i = 0; i < pel; i++) {
             float spread = pel > 1 ? (i - (pel - 1) / 2f) * 0.07f + (rnd.nextFloat() - 0.5f) * 0.04f : 0f;
             float a = ang + spread;
             tracers.add(new float[]{mx, my, (float) Math.cos(a), (float) Math.sin(a), 0f});
         }
-        // ejected shell
-        parts.add(new float[]{gx, gy, -gxDir * 2.5f + vx * 0.5f + (rnd.nextFloat() - 0.5f), -gyDir * 2.5f + vy * 0.5f + 1.5f, 0, 1.6f, 0, rnd.nextFloat() * 6f});
-        // muzzle smoke
+        if (Guns.PITCH[gun] > 0)
+            parts.add(new float[]{gx, gy, -gxDir * 2.5f + vx * 0.5f + (rnd.nextFloat() - 0.5f), -gyDir * 2.5f + vy * 0.5f + 1.5f, 0, 1.6f, 0, rnd.nextFloat() * 6f});
         for (int i = 0; i < 3; i++)
             parts.add(new float[]{mx, my, bx * (1 + rnd.nextFloat() * 2) + vx * 0.3f, by * (1 + rnd.nextFloat() * 2) + vy * 0.3f, 0, 0.6f, 3, 0});
         flashT = 0.07f;
@@ -320,7 +360,7 @@ public class GameView extends View {
     private void update(float dt) {
         time += dt;
         if (toastT > 0) toastT -= dt;
-        for (int i = 0; i < 6; i++) if (upShake[i] > 0) upShake[i] -= dt;
+        for (int i = 0; i < 4; i++) if (upShake[i] > 0) upShake[i] -= dt;
         shownCoins += (coins() - shownCoins) * Math.min(1f, dt * 5f);
         if (Math.abs(coins() - shownCoins) < 0.5f) shownCoins = coins();
         if (screen == RESULT) resultT += dt;
@@ -346,6 +386,15 @@ public class GameView extends View {
         float h = dt / steps;
         for (int i = 0; i < steps; i++) step(h);
         if (gx > maxX) maxX = gx;
+        int d = runDistance();
+        checkUnlocks(d, true);
+        for (int b = BIOME_AT.length - 1; b > biomeShown; b--) {
+            if (d >= BIOME_AT[b]) {
+                biomeShown = b;
+                toast("Entering the " + BIOME_NAMES[b]);
+                break;
+            }
+        }
         spawn();
         pickups();
         updateEffects(dt);
@@ -358,7 +407,7 @@ public class GameView extends View {
     }
 
     private void step(float h) {
-        float r = Guns.RADIUS[gun];
+        float r = Guns.radius(gun);
         vy -= G * h;
         float drag = (float) Math.exp(-0.05f * h);
         vx *= drag;
@@ -371,7 +420,6 @@ public class GameView extends View {
             gx = Terrain.LEFT_WALL + r;
             if (vx < 0) vx = -vx * 0.4f;
         }
-        // cliff face below the ledge
         if (gy < Terrain.LEDGE_H - r * 0.4f && gx < Terrain.LEDGE_END + r && gx > Terrain.LEDGE_END - 1.5f) {
             gx = Terrain.LEDGE_END + r;
             if (vx < 0) vx = -vx * 0.3f;
@@ -387,17 +435,14 @@ public class GameView extends View {
             float vt = vx * tx + vy * ty;
             if (vn < 0) {
                 float impact = -vn;
-                float rest = impact > 1.2f ? 0.28f + 0.035f * level(3) : 0f;
+                float rest = impact > 1.2f ? 0.3f : 0f;
                 vn = -vn * rest;
                 if (impact > 3.5f && time - contactT > 0.15f) landingFx(impact);
-                // tumbling: a hard landing knocks the spin around
                 av += vt * 0.35f * (rnd.nextFloat() + 0.3f);
             }
-            float fric = 3.2f - 0.18f * level(3);
-            vt *= (float) Math.exp(-fric * h);
+            vt *= (float) Math.exp(-3.0f * h);
             vx = vt * tx + vn * nx;
             vy = vt * ty + vn * ny;
-            // settle onto a side, barrel along the slope
             float slopeAng = (float) Math.atan(s);
             float d1 = wrap(slopeAng - ang), d2 = wrap(slopeAng + (float) Math.PI - ang);
             float d = Math.abs(d1) < Math.abs(d2) ? d1 : d2;
@@ -419,16 +464,16 @@ public class GameView extends View {
         for (int i = 0; i < n; i++) {
             float a = (float) (Math.PI * (0.15 + 0.7 * rnd.nextFloat()));
             float s = 1 + rnd.nextFloat() * impact * 0.35f;
-            parts.add(new float[]{gx + (rnd.nextFloat() - 0.5f) * 0.5f, gy - Guns.RADIUS[gun] * 0.8f, (float) Math.cos(a) * s, (float) Math.sin(a) * s, 0, 0.5f + rnd.nextFloat() * 0.4f, 1, 0});
+            parts.add(new float[]{gx + (rnd.nextFloat() - 0.5f) * 0.5f, gy - Guns.radius(gun) * 0.8f, (float) Math.cos(a) * s, (float) Math.sin(a) * s, 0, 0.5f + rnd.nextFloat() * 0.4f, 1, 0});
         }
         if (impact > 7f) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
     private void spawn() {
-        float ahead = camX + 45f;
+        float ahead = camX + 50f;
         while (nextCoinX < ahead) {
             int n = 5 + rnd.nextInt(4);
-            float lift = Math.min(7f, nextCoinX / 50f);
+            float lift = Math.min(10f, nextCoinX / 40f);
             float base = terrain.h(nextCoinX) + 2.2f + rnd.nextFloat() * 6f + lift;
             boolean arc = rnd.nextBoolean();
             for (int i = 0; i < n; i++) {
@@ -440,9 +485,9 @@ public class GameView extends View {
             nextCoinX += n * 0.9f + 8f + rnd.nextFloat() * 14f;
         }
         while (nextCrateX < ahead) {
-            float y = terrain.h(nextCrateX) + 3f + rnd.nextFloat() * 6f + Math.min(5f, nextCrateX / 70f);
+            float y = terrain.h(nextCrateX) + 3f + rnd.nextFloat() * (6f + Math.min(14f, nextCrateX / 40f));
             crates.add(new float[]{nextCrateX, y, rnd.nextFloat() * 6f});
-            nextCrateX += 38f + rnd.nextFloat() * 34f;
+            nextCrateX += 25f * (0.75f + rnd.nextFloat() * 0.6f);
         }
         float behind = camX - 35f;
         for (Iterator<float[]> it = coins.iterator(); it.hasNext(); ) if (it.next()[0] < behind) it.remove();
@@ -450,7 +495,7 @@ public class GameView extends View {
     }
 
     private void pickups() {
-        float r = Guns.RADIUS[gun] + 0.35f;
+        float r = Guns.radius(gun) + 0.45f;
         for (Iterator<float[]> it = coins.iterator(); it.hasNext(); ) {
             float[] c = it.next();
             float dx = c[0] - gx, dy = c[1] - gy;
@@ -462,7 +507,7 @@ public class GameView extends View {
                     parts.add(new float[]{c[0], c[1], (rnd.nextFloat() - 0.5f) * 4, (rnd.nextFloat() - 0.2f) * 4, 0, 0.4f, 2, 0});
             }
         }
-        float r2 = Guns.RADIUS[gun] + 0.5f;
+        float r2 = Guns.radius(gun) + 1.1f;
         for (Iterator<float[]> it = crates.iterator(); it.hasNext(); ) {
             float[] c = it.next();
             float dx = c[0] - gx, dy = c[1] - gy;
@@ -470,8 +515,13 @@ public class GameView extends View {
                 it.remove();
                 int add = crateAmmo();
                 ammo += add;
+                cratesHit++;
                 sounds.play(Sounds.RELOAD);
                 pops.add(new Object[]{"+" + add + " AMMO", new float[]{c[0], c[1] + 0.6f, 0f, 0xFFFFE27A}});
+                for (int i = 0; i < 8; i++) {
+                    float a = rnd.nextFloat() * 6.28f, s = 2f + rnd.nextFloat() * 4f;
+                    parts.add(new float[]{c[0], c[1], (float) Math.cos(a) * s + vx * 0.3f, (float) Math.sin(a) * s + 2f, 0, 1.0f, 4, rnd.nextFloat() * 6f});
+                }
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             }
         }
@@ -529,7 +579,6 @@ public class GameView extends View {
         float tx = gx + Math.max(-1f, Math.min(4f, vx * 0.18f)) + 1.2f;
         camX += (tx - camX) * Math.min(1f, dt * 5f);
         float tb = Math.min(terrain.h(camX), gg) - H * 0.24f / ppm;
-        // keep the gun on screen vertically even when the ground target lags
         float gunTop = gy + 1.5f;
         float viewH = H / ppm;
         if (gunTop > tb + viewH) tb = gunTop - viewH;
@@ -537,13 +586,10 @@ public class GameView extends View {
     }
 
     private void idleCamera(float dt) {
-        if (screen == MENU) {
-            float target = basePpm;
-            ppm += (target - ppm) * Math.min(1f, dt * 3f);
-            float tx = gx + 2.5f;
-            camX += (tx - camX) * Math.min(1f, dt * 3f);
-            float tb = groundTarget();
-            camB += (tb - camB) * Math.min(1f, dt * 3f);
+        if (screen == MENU || screen == ARMORY) {
+            ppm += (basePpm - ppm) * Math.min(1f, dt * 3f);
+            camX += (gx + 2.5f - camX) * Math.min(1f, dt * 3f);
+            camB += (groundTarget() - camB) * Math.min(1f, dt * 3f);
         }
     }
 
@@ -556,21 +602,34 @@ public class GameView extends View {
         float x = e.getX(idx), y = e.getY(idx);
         if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
             if (screen == PLAY) {
-                if (a == MotionEvent.ACTION_DOWN && rBack.contains(x, y)) {
-                    endRun();
-                    return true;
-                }
                 holding = true;
                 if (!intro) fire();
+            } else if (a == MotionEvent.ACTION_DOWN) {
+                downX = x;
+                downY = y;
+                lastMoveY = y;
+                dragging = false;
+            }
+            return true;
+        }
+        if (a == MotionEvent.ACTION_MOVE) {
+            if (screen == ARMORY) {
+                float yy = e.getY();
+                if (Math.abs(yy - downY) > 12 * u) dragging = true;
+                if (dragging) armScroll -= yy - lastMoveY;
+                lastMoveY = yy;
+                clampScroll();
             }
             return true;
         }
         if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
             holding = false;
-            if (a == MotionEvent.ACTION_UP) {
+            if (a == MotionEvent.ACTION_UP && !dragging) {
                 if (screen == MENU) touchMenu(x, y);
+                else if (screen == ARMORY) touchArmory(x, y);
                 else if (screen == RESULT && resultT > 0.6f && rCollect.contains(x, y)) collect();
             }
+            dragging = false;
             return true;
         }
         if (a == MotionEvent.ACTION_POINTER_UP) {
@@ -581,11 +640,6 @@ public class GameView extends View {
 
     private void touchMenu(float x, float y) {
         if (rFire.contains(x, y)) {
-            if (!unlocked(viewGun)) {
-                toast("Fly " + fmt(Guns.UNLOCK[viewGun] - totalDist()) + "m more in total to unlock this gun");
-                sounds.play(Sounds.CLICK);
-                return;
-            }
             startRun();
             return;
         }
@@ -595,17 +649,13 @@ public class GameView extends View {
             if (sounds.enabled) sounds.play(Sounds.COIN);
             return;
         }
-        if (rLeft.contains(x, y)) {
-            viewGun = (viewGun + Guns.COUNT - 1) % Guns.COUNT;
-            selectViewed();
+        if (rArmory.contains(x, y)) {
+            screen = ARMORY;
+            armScroll = 0;
+            sounds.play(Sounds.TICK);
             return;
         }
-        if (rRight.contains(x, y)) {
-            viewGun = (viewGun + 1) % Guns.COUNT;
-            selectViewed();
-            return;
-        }
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 4; i++) {
             if (rUp[i].contains(x, y)) {
                 buy(i);
                 return;
@@ -613,23 +663,15 @@ public class GameView extends View {
         }
     }
 
-    private void selectViewed() {
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        if (unlocked(viewGun)) {
-            gun = viewGun;
-            prefs.edit().putInt("gun", gun).apply();
-            gy = Terrain.LEDGE_H + Guns.RADIUS[gun] + 0.02f;
-        }
-    }
-
-    private void buy(int i) {
+    private void buy(int slot) {
+        int i = UP_ORDER[slot];
         if (level(i) >= UP_MAX[i]) {
-            toast(UP_NAMES[i] + " is maxed out");
+            toast(cap(UP_NAMES[i]) + " is maxed out");
             return;
         }
         int c = cost(i);
         if (coins() < c) {
-            upShake[i] = 0.3f;
+            upShake[slot] = 0.3f;
             sounds.play(Sounds.CLICK);
             toast("Need " + fmt(c - coins()) + " more coins");
             return;
@@ -637,6 +679,62 @@ public class GameView extends View {
         prefs.edit().putInt("coins", coins() - c).putInt("up_" + i, level(i) + 1).apply();
         sounds.play(Sounds.BUY);
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    }
+
+    private static String cap(String s) {
+        return s.charAt(0) + s.substring(1).toLowerCase(Locale.US);
+    }
+
+    // armory grid geometry
+    private float armTop() { return 92 * u; }
+    private float armCardW() { return (W - 28 * u - 2 * 10 * u) / 3f; }
+    private float armCardH() { return armCardW() * 1.22f; }
+
+    private void armCard(int g, RectF out) {
+        float cw = armCardW(), ch = armCardH();
+        int col = g % 3, row = g / 3;
+        float l = 14 * u + col * (cw + 10 * u);
+        float t = armTop() + row * (ch + 10 * u) - armScroll;
+        out.set(l, t, l + cw, t + ch);
+    }
+
+    private void clampScroll() {
+        int rows = (Guns.COUNT + 2) / 3;
+        float content = rows * (armCardH() + 10 * u);
+        float view = H - armTop() - 84 * u;
+        float max = Math.max(0, content - view);
+        if (armScroll < 0) armScroll = 0;
+        if (armScroll > max) armScroll = max;
+    }
+
+    private void touchArmory(float x, float y) {
+        if (rArmBack.contains(x, y)) {
+            leaveArmory();
+            return;
+        }
+        if (y < armTop() - 6 * u || y > H - 80 * u) return;
+        for (int g = 0; g < Guns.COUNT; g++) {
+            armCard(g, rect);
+            if (rect.contains(x, y)) {
+                if (unlocked(g)) {
+                    gun = g;
+                    prefs.edit().putInt("gun", g).apply();
+                    gy = Terrain.LEDGE_H + Guns.radius(gun) + 0.02f;
+                    sounds.shot(g);
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                } else {
+                    sounds.play(Sounds.CLICK);
+                    toast("Reach " + fmt(Guns.REACH[g]) + "m in one run to unlock");
+                }
+                return;
+            }
+        }
+    }
+
+    private void leaveArmory() {
+        prefs.edit().putInt("seen", unlockMask()).apply();
+        screen = MENU;
+        sounds.play(Sounds.TICK);
     }
 
     public boolean onBack() {
@@ -648,7 +746,52 @@ public class GameView extends View {
             if (resultT > 0.6f) collect();
             return true;
         }
+        if (screen == ARMORY) {
+            leaveArmory();
+            return true;
+        }
         return false;
+    }
+
+    // ------------------------------------------------------------------ palette
+
+    private static int lerpColor(int a, int b, float t) {
+        if (t <= 0) return a;
+        if (t >= 1) return b;
+        int aa = (a >>> 24), ar = (a >> 16) & 0xff, ag = (a >> 8) & 0xff, ab = a & 0xff;
+        int ba = (b >>> 24), br = (b >> 16) & 0xff, bg = (b >> 8) & 0xff, bb = b & 0xff;
+        return ((int) (aa + (ba - aa) * t) << 24) | ((int) (ar + (br - ar) * t) << 16) | ((int) (ag + (bg - ag) * t) << 8) | (int) (ab + (bb - ab) * t);
+    }
+
+    private void updatePalette() {
+        float d = camX - START_X;
+        int lo = 0;
+        float t = 0;
+        float blend = 150f;
+        for (int b = 1; b < BIOME_AT.length; b++) {
+            float start = BIOME_AT[b] - blend / 2;
+            if (d >= start + blend) lo = b;
+            else if (d > start) {
+                lo = b - 1;
+                t = (d - start) / blend;
+                break;
+            } else break;
+        }
+        int hi = Math.min(BIOME_AT.length - 1, lo + 1);
+        for (int i = 0; i < pal.length; i++) pal[i] = lerpColor(BIOMES[lo][i], BIOMES[hi][i], t);
+        canyon = lo >= 1 ? 1f : (hi == 1 ? t : 0f);
+        // flying high darkens the top of the sky
+        float viewTop = camB + H / ppm;
+        float alt = viewTop - terrain.h(camX);
+        float k = Math.max(0f, Math.min(0.55f, (alt - 20f) / 50f));
+        int top = lerpColor(pal[0], 0xFF2E3A68, k);
+        int mid = lerpColor(pal[1], 0xFF8EA4BC, k * 0.5f);
+        if (top != skyA || mid != skyB || pal[2] != skyC || sky == null) {
+            skyA = top;
+            skyB = mid;
+            skyC = pal[2];
+            sky = new LinearGradient(0, 0, 0, H, new int[]{skyA, skyB, skyC}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        }
     }
 
     // ------------------------------------------------------------------ drawing helpers
@@ -704,6 +847,25 @@ public class GameView extends View {
         c.drawCircle(x, y, r * 0.5f, p);
     }
 
+    private void bulletIcon(Canvas c, float x, float y, float s) {
+        c.save();
+        c.rotate(35, x, y);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFC98A3A);
+        rect.set(x - s * 0.32f, y - s * 0.1f, x + s * 0.32f, y + s);
+        c.drawRect(rect, p);
+        p.setColor(0xFFD9D4CC);
+        rect.set(x - s * 0.32f, y - s, x + s * 0.32f, y + s * 0.2f);
+        c.drawOval(rect, p);
+        c.drawRect(x - s * 0.32f, y - s * 0.4f, x + s * 0.32f, y - s * 0.05f, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(s * 0.12f);
+        p.setColor(0xFF4A3C30);
+        rect.set(x - s * 0.32f, y - s, x + s * 0.32f, y + s);
+        c.drawRoundRect(rect, s * 0.32f, s * 0.32f, p);
+        c.restore();
+    }
+
     // ------------------------------------------------------------------ drawing
 
     @Override
@@ -713,20 +875,24 @@ public class GameView extends View {
         lastNanos = now;
         update(dt);
 
-        drawWorld(c);
-        if (screen == PLAY) drawHud(c);
-        else if (screen == MENU) drawMenu(c);
-        else drawResult(c);
+        if (screen == ARMORY) {
+            drawArmory(c);
+        } else {
+            drawWorld(c);
+            if (screen == PLAY) drawHud(c);
+            else if (screen == MENU) drawMenu(c);
+            else drawResult(c);
+        }
         if (toastT > 0) drawToast(c);
         postInvalidateOnAnimation();
     }
 
     private void drawWorld(Canvas c) {
+        updatePalette();
         p.setShader(sky);
         p.setStyle(Paint.Style.FILL);
         c.drawRect(0, 0, W, H, p);
         p.setShader(null);
-        // sun haze
         p.setColor(0x33FFF6C8);
         c.drawCircle(W * 0.78f, H * 0.16f, 70 * u, p);
         p.setColor(0x22FFF6C8);
@@ -734,8 +900,8 @@ public class GameView extends View {
         drawWind(c);
         float groundCenter = sy(terrain.h(camX));
         drawMountains(c, groundCenter);
-        drawMesas(c, groundCenter, 0.22f, 0.55f, 0xFFEBD9AA, 0xFFD9C08E, 101);
-        drawMesas(c, groundCenter, 0.45f, 0.8f, 0xFFF3D7A3, 0xFFCDA372, 202);
+        drawMesas(c, groundCenter, 0.22f, 0.55f, pal[4], pal[5], 101);
+        drawMesas(c, groundCenter, 0.45f, 0.8f, pal[6], pal[7], 202);
 
         c.save();
         if (shake > 0) c.translate((rnd.nextFloat() - 0.5f) * shake * 18 * u, (rnd.nextFloat() - 0.5f) * shake * 18 * u);
@@ -783,7 +949,7 @@ public class GameView extends View {
         path.lineTo(W, H);
         path.close();
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFB3B88F);
+        p.setColor(pal[3]);
         c.drawPath(path, p);
     }
 
@@ -796,22 +962,32 @@ public class GameView extends View {
         int k1 = (int) Math.ceil((layerCam + W / 2f / lpp) / spacing) + 1;
         for (int k = k0; k <= k1; k++) {
             if (Terrain.hash(k, salt) < 0.3f) continue;
-            float w = 4f + Terrain.hash(k, salt + 1) * 6f;
-            float hgt = 2.2f + Terrain.hash(k, salt + 2) * 3.4f;
+            boolean spire = Terrain.hash(k, salt + 9) < canyon * 0.55f;
+            float w = spire ? 1.1f + Terrain.hash(k, salt + 1) * 1.2f : 4f + Terrain.hash(k, salt + 1) * 6f;
+            float hgt = spire ? 4.5f + Terrain.hash(k, salt + 2) * 3.5f : 2.2f + Terrain.hash(k, salt + 2) * 3.4f;
             float mx = k * spacing + Terrain.hash(k, salt + 3) * 3f;
             float l = W / 2f + (mx - layerCam) * lpp;
             float ww = w * lpp, hh = hgt * lpp;
             float b = base;
             path.reset();
             path.moveTo(l, b);
-            path.lineTo(l + ww * 0.08f, b - hh * 0.5f);
-            path.lineTo(l + ww * 0.03f, b - hh * 0.62f);
-            path.lineTo(l + ww * 0.1f, b - hh * 0.85f);
-            path.lineTo(l + ww * 0.06f, b - hh);
-            path.lineTo(l + ww * 0.92f, b - hh);
-            path.lineTo(l + ww * 0.97f, b - hh * 0.8f);
-            path.lineTo(l + ww * 0.9f, b - hh * 0.6f);
-            path.lineTo(l + ww * 0.95f, b - hh * 0.45f);
+            if (spire) {
+                path.lineTo(l + ww * 0.2f, b - hh * 0.55f);
+                path.lineTo(l + ww * 0.12f, b - hh * 0.75f);
+                path.lineTo(l + ww * 0.25f, b - hh);
+                path.lineTo(l + ww * 0.8f, b - hh);
+                path.lineTo(l + ww * 0.88f, b - hh * 0.7f);
+                path.lineTo(l + ww * 0.8f, b - hh * 0.5f);
+            } else {
+                path.lineTo(l + ww * 0.08f, b - hh * 0.5f);
+                path.lineTo(l + ww * 0.03f, b - hh * 0.62f);
+                path.lineTo(l + ww * 0.1f, b - hh * 0.85f);
+                path.lineTo(l + ww * 0.06f, b - hh);
+                path.lineTo(l + ww * 0.92f, b - hh);
+                path.lineTo(l + ww * 0.97f, b - hh * 0.8f);
+                path.lineTo(l + ww * 0.9f, b - hh * 0.6f);
+                path.lineTo(l + ww * 0.95f, b - hh * 0.45f);
+            }
             path.lineTo(l + ww, b);
             path.close();
             p.setStyle(Paint.Style.FILL);
@@ -821,19 +997,29 @@ public class GameView extends View {
             p.setStrokeWidth(2 * u);
             p.setColor(edge);
             c.drawPath(path, p);
-            // lip and a few blocks
             p.setStyle(Paint.Style.FILL);
             p.setColor(0x40FFFFFF);
-            c.drawRect(l + ww * 0.07f, b - hh, l + ww * 0.92f, b - hh + hh * 0.1f, p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(1.6f * u);
-            p.setColor(edge);
-            for (int j = 0; j < 4; j++) {
-                float fx = l + ww * (0.15f + 0.7f * Terrain.hash(k * 7 + j, salt + 4));
-                float fy = b - hh * (0.2f + 0.65f * Terrain.hash(k * 7 + j, salt + 5));
-                float bw = lpp * (0.25f + 0.3f * Terrain.hash(k * 7 + j, salt + 6));
-                rect.set(fx, fy, fx + bw, fy + bw * 0.6f);
-                c.drawRoundRect(rect, bw * 0.25f, bw * 0.25f, p);
+            if (spire) c.drawRect(l + ww * 0.25f, b - hh, l + ww * 0.8f, b - hh + hh * 0.06f, p);
+            else c.drawRect(l + ww * 0.07f, b - hh, l + ww * 0.92f, b - hh + hh * 0.1f, p);
+            // strata stripes in the canyon
+            if (canyon > 0.3f) {
+                p.setColor(0x22FFFFFF);
+                for (int j = 1; j < 4; j++) {
+                    float yy = b - hh * (0.2f + j * 0.18f);
+                    c.drawRect(l + ww * 0.12f, yy, l + ww * 0.88f, yy + hh * 0.03f, p);
+                }
+            }
+            if (!spire) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1.6f * u);
+                p.setColor(edge);
+                for (int j = 0; j < 4; j++) {
+                    float fx = l + ww * (0.15f + 0.7f * Terrain.hash(k * 7 + j, salt + 4));
+                    float fy = b - hh * (0.2f + 0.65f * Terrain.hash(k * 7 + j, salt + 5));
+                    float bw = lpp * (0.25f + 0.3f * Terrain.hash(k * 7 + j, salt + 6));
+                    rect.set(fx, fy, fx + bw, fy + bw * 0.6f);
+                    c.drawRoundRect(rect, bw * 0.25f, bw * 0.25f, p);
+                }
             }
         }
     }
@@ -857,46 +1043,41 @@ public class GameView extends View {
         gpath.lineTo(W + 20, H + ppm + 20);
         gpath.close();
         p.setStyle(Paint.Style.FILL);
-        p.setColor(SAND);
+        p.setColor(pal[8]);
         c.drawPath(gpath, p);
-        // lighter band just under the surface
         c.save();
         c.clipPath(gpath);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeJoin(Paint.Join.ROUND);
         p.setStrokeWidth(0.9f * ppm);
-        p.setColor(SAND_LIGHT);
+        p.setColor(pal[9]);
         c.drawPath(gpath, p);
-        // speckles
         p.setStyle(Paint.Style.FILL);
         float w0 = wxAt(0) - 1, w1 = wxAt(W) + 1;
+        p.setColor(pal[12]);
         for (int i = (int) Math.floor(w0 / 0.45f); i <= (int) Math.ceil(w1 / 0.45f); i++) {
             float wx = i * 0.45f;
             float hsh = Terrain.hash(i, 31);
             float depth = 0.7f + Terrain.hash(i, 32) * 2.6f;
             float yy = sy(terrain.h(wx) - depth);
-            p.setColor(0x55A8642A);
             c.drawCircle(sx(wx), yy, (0.05f + hsh * 0.06f) * ppm, p);
         }
         c.restore();
-        // outline
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(Math.max(2f, 0.08f * ppm));
-        p.setColor(SAND_EDGE);
+        p.setColor(pal[10]);
         c.drawPath(gpath, p);
-        // pebbles along the edge
         p.setStyle(Paint.Style.FILL);
+        p.setColor(pal[11]);
         for (int i = (int) Math.floor(w0 / 0.6f); i <= (int) Math.ceil(w1 / 0.6f); i++) {
             float hsh = Terrain.hash(i, 41);
             if (hsh < 0.55f) continue;
             float wx = i * 0.6f + Terrain.hash(i, 42) * 0.3f;
             float yy = sy(terrain.h(wx) - 0.12f - Terrain.hash(i, 43) * 0.12f);
             float rr = (0.06f + Terrain.hash(i, 44) * 0.08f) * ppm;
-            p.setColor(0xFF7E5B47);
             rect.set(sx(wx) - rr, yy - rr * 0.7f, sx(wx) + rr, yy + rr * 0.7f);
             c.drawRoundRect(rect, rr * 0.5f, rr * 0.5f, p);
         }
-        // ledge stone blocks
         if (sx(Terrain.LEDGE_END) > 0) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(2 * u);
@@ -913,7 +1094,7 @@ public class GameView extends View {
 
     private void drawMarkers(Canvas c) {
         float w0 = wxAt(0) - 2, w1 = wxAt(W) + 2;
-        int step = 25;
+        int step = 50;
         for (int m = Math.max(step, (int) Math.floor((w0 - START_X) / step) * step); m <= w1 - START_X; m += step) {
             float wx = START_X + m;
             float base = terrain.h(wx);
@@ -922,14 +1103,13 @@ public class GameView extends View {
             p.setStrokeWidth(Math.max(2f, 0.07f * ppm));
             p.setColor(0xFF8A6447);
             c.drawLine(sx(wx), sy(base), sx(wx), sy(top), p);
-            rect.set(sx(wx) - 0.42f * ppm, sy(top + 0.25f), sx(wx) + 0.42f * ppm, sy(top - 0.15f));
+            rect.set(sx(wx) - 0.48f * ppm, sy(top + 0.25f), sx(wx) + 0.48f * ppm, sy(top - 0.15f));
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xFFF7EBD0);
             c.drawRoundRect(rect, 0.08f * ppm, 0.08f * ppm, p);
             text(c, m + "m", sx(wx), sy(top - 0.04f), 0.26f * ppm, 0xFF6E4B3B, Paint.Align.CENTER);
         }
-        // best distance flag
-        int b = screen == PLAY ? (int) bestAtStart : best();
+        int b = screen == PLAY ? bestAtStart : best();
         if (b > 0) {
             float wx = START_X + b;
             if (wx > w0 && wx < w1) {
@@ -970,7 +1150,7 @@ public class GameView extends View {
         for (float[] k : crates) {
             float x = sx(k[0]), y = sy(k[1] + 0.15f * (float) Math.sin(time * 2 + k[2]));
             if (x < -60 || x > W + 60) continue;
-            float s = 0.42f * ppm;
+            float s = Math.max(7 * u, 0.42f * ppm);
             p.setStyle(Paint.Style.FILL);
             p.setColor(0x44FFF3B0);
             c.drawCircle(x, y, s * 1.7f, p);
@@ -994,12 +1174,13 @@ public class GameView extends View {
     private void drawTracers(Canvas c) {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
+        int col = Guns.PITCH[gun] < 0 ? 0xFF8CF6FF : 0xFFFFFFFF;
         for (float[] t : tracers) {
             float k = 1f - t[4] / 0.5f;
             float start = t[4] * 60f;
             float dash = 0.35f, gap = 0.25f;
             p.setStrokeWidth(Math.max(1.5f, 0.05f * ppm));
-            p.setColor(0xFFFFFFFF);
+            p.setColor(col);
             p.setAlpha((int) (230 * k));
             for (float d = start; d < start + 30f; d += dash + gap) {
                 float x1 = t[0] + t[2] * d, y1 = t[1] + t[3] * d;
@@ -1008,7 +1189,6 @@ public class GameView extends View {
                 if ((s1 < -20 && s2 < -20) || (s1 > W + 20 && s2 > W + 20)) continue;
                 c.drawLine(s1, sy(y1), s2, sy(y2), p);
             }
-            // fading trail near the muzzle
             p.setStrokeWidth(Math.max(2f, 0.09f * ppm));
             p.setColor(0xFFFFF4C2);
             p.setAlpha((int) (160 * k * k));
@@ -1020,7 +1200,7 @@ public class GameView extends View {
     private void drawParticles(Canvas c, boolean front) {
         for (float[] q : parts) {
             int type = (int) q[6];
-            boolean isFront = type == 2 || type == 3;
+            boolean isFront = type == 2 || type == 3 || type == 4;
             if (isFront != front) continue;
             float k = 1f - q[4] / q[5];
             float x = sx(q[0]), y = sy(q[1]);
@@ -1034,13 +1214,22 @@ public class GameView extends View {
                 c.drawRoundRect(rect, 0.02f * ppm, 0.02f * ppm, p);
                 c.restore();
             } else if (type == 1) {
-                p.setColor(0xFFD8A869);
+                p.setColor(pal[9]);
                 p.setAlpha((int) (220 * k));
                 c.drawCircle(x, y, (0.12f + 0.15f * (1 - k)) * ppm, p);
             } else if (type == 2) {
                 p.setColor(0xFFFFE38A);
                 p.setAlpha((int) (255 * k));
                 c.drawCircle(x, y, 0.07f * ppm, p);
+            } else if (type == 4) {
+                c.save();
+                c.rotate(q[7] * 57.3f, x, y);
+                float s = Math.max(3 * u, 0.16f * ppm);
+                rect.set(x - s, y - s * 0.3f, x + s, y + s * 0.3f);
+                p.setColor(0xFF6C7A3A);
+                p.setAlpha((int) (255 * Math.min(1f, k * 2)));
+                c.drawRect(rect, p);
+                c.restore();
             } else {
                 p.setColor(0xFFFFFFFF);
                 p.setAlpha((int) (110 * k));
@@ -1052,7 +1241,6 @@ public class GameView extends View {
 
     private void drawGun(Canvas c) {
         float x = sx(gx), y = sy(gy);
-        // motion streak
         float sp = (float) Math.hypot(vx, vy);
         if (screen == PLAY && sp > 6f) {
             p.setStyle(Paint.Style.STROKE);
@@ -1062,14 +1250,16 @@ public class GameView extends View {
             float l = Math.min(3f, sp * 0.12f);
             c.drawLine(x, y, sx(gx - vx / sp * l), sy(gy - vy / sp * l), p);
         }
+        // keep a tiny gun visible when zoomed far out
+        float scale = Math.max(ppm, 26 * u);
         c.save();
         c.translate(x, y);
         c.rotate((float) Math.toDegrees(-ang));
-        c.scale(ppm, -ppm);
-        Guns.draw(c, p, path, gun, false, flashT > 0 ? flashT / 0.07f : 0f);
+        c.scale(scale, -scale);
+        Guns.draw(c, p, path, gun, false, flashT > 0 ? flashT / 0.07f : 0f, time);
         if (flashT > 0) {
-            float mx = Guns.MUZZLE[gun], my = Guns.MUZZLE_Y[gun];
-            float s = 0.32f * (0.7f + 0.6f * rnd.nextFloat()) * (gun == 3 || gun == 4 ? 1.5f : 1f);
+            float mx = Guns.muzzle(gun), my = Guns.muzzleY(gun);
+            float s = 0.32f * (0.7f + 0.6f * rnd.nextFloat()) * (Guns.SHAPE[gun] == 3 || Guns.SHAPE[gun] == 4 ? 1.5f : 1f);
             path.reset();
             path.moveTo(mx, my);
             for (int i = 0; i < 10; i++) {
@@ -1079,7 +1269,7 @@ public class GameView extends View {
             }
             path.close();
             p.setStyle(Paint.Style.FILL);
-            p.setColor(gun == 5 ? 0xFF7DF6FF : 0xFFFFC23A);
+            p.setColor(Guns.PITCH[gun] < 0 ? 0xFF7DF6FF : 0xFFFFC23A);
             c.drawPath(path, p);
             p.setColor(0xFFFFFBE0);
             c.drawCircle(mx + 0.08f, my, s * 0.3f, p);
@@ -1100,128 +1290,155 @@ public class GameView extends View {
 
     // ------------------------------------------------------------------ HUD and screens
 
-    private int nextUnlock(int total) {
-        for (int g = 0; g < Guns.COUNT; g++) if (total < Guns.UNLOCK[g]) return g;
+    private int nextReach(int dist) {
+        for (int g = 0; g < Guns.COUNT; g++) if (dist < Guns.REACH[g]) return g;
         return -1;
     }
 
     private void drawHud(Canvas c) {
-        // back
-        pill(c, rBack, 0xFFF4F1EA, 0);
-        text(c, "‹", rBack.centerX(), rBack.centerY() + 10 * u, 30 * u, 0xFF3C8CE0, Paint.Align.CENTER);
+        int dist = runDistance();
+        // ammo
+        bulletIcon(c, 26 * u, 38 * u, 13 * u);
+        shadowText(c, "x" + ammo, 42 * u, 46 * u, 20 * u, ammo > 0 ? 0xFFFFFFFF : 0xFFFFB0A8, Paint.Align.LEFT);
 
-        int curDist = Math.max(0, Math.round(maxX - START_X));
-        int total = totalDist() + curDist;
-        int nu = nextUnlock(total);
+        // progress to the next gun
+        int nu = nextReach(dist);
         float frac = 1f;
-        if (nu > 0) frac = (total - Guns.UNLOCK[nu - 1]) / (float) (Guns.UNLOCK[nu] - Guns.UNLOCK[nu - 1]);
-        float bl = 84 * u, br = W - 64 * u, bt = 32 * u, bb = 50 * u;
-        rect.set(bl - 20 * u, bt, br + 10 * u, bb);
-        pill(c, rect, INK, 0);
-        rect.set(bl, bt + 4 * u, bl + (br - bl) * Math.max(0, Math.min(1, frac)), bb - 4 * u);
-        if (rect.width() > 4 * u) pill(c, rect, RED, 0);
-        // ammo badge
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(INK);
-        c.drawCircle(bl - 12 * u, (bt + bb) / 2, 24 * u, p);
-        p.setColor(ammo > 0 ? RED : 0xFF666A78);
-        c.drawCircle(bl - 12 * u, (bt + bb) / 2, 19 * u, p);
-        text(c, String.valueOf(ammo), bl - 12 * u, (bt + bb) / 2 + 7 * u, 19 * u, 0xFFFFFFFF, Paint.Align.CENTER);
-        // next gun badge
-        float gcx = W - 40 * u, gcy = (bt + bb) / 2;
-        p.setColor(INK);
-        c.drawCircle(gcx, gcy, 26 * u, p);
+        int prev = 0;
         if (nu > 0) {
-            c.save();
-            c.translate(gcx, gcy);
-            c.scale(-34 * u, 34 * u);
-            Guns.draw(c, p, path, nu, true, 0);
-            c.restore();
-        } else {
-            text(c, "★", gcx, gcy + 8 * u, 24 * u, COIN, Paint.Align.CENTER);
+            prev = Guns.REACH[nu - 1];
+            frac = (dist - prev) / (float) (Guns.REACH[nu] - prev);
+        }
+        float bl = 124 * u, br = W - 132 * u, cy = 37 * u;
+        rect.set(bl - 10 * u, cy - 7 * u, br, cy + 7 * u);
+        pill(c, rect, INK, 0);
+        rect.set(bl, cy - 4 * u, bl + (br - bl - 10 * u) * Math.max(0, Math.min(1, frac)), cy + 4 * u);
+        if (rect.width() > 3 * u) pill(c, rect, RED, 0);
+        // best marker on the bar
+        if (nu > 0 && bestAtStart > prev && bestAtStart < Guns.REACH[nu]) {
+            float bf = (bestAtStart - prev) / (float) (Guns.REACH[nu] - prev);
+            float mx = bl + (br - bl - 10 * u) * bf;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFFFFF);
+            c.drawCircle(mx, cy - 11 * u, 7 * u, p);
+            path.reset();
+            path.moveTo(mx - 5 * u, cy - 8 * u);
+            path.lineTo(mx + 5 * u, cy - 8 * u);
+            path.lineTo(mx, cy - 1 * u);
+            path.close();
+            c.drawPath(path, p);
+            p.setColor(RED);
+            c.drawCircle(mx, cy - 11 * u, 3 * u, p);
+        }
+        // percent badge
+        rect.set(bl - 34 * u, cy - 12 * u, bl + 14 * u, cy + 12 * u);
+        pill(c, rect, RED, INK);
+        text(c, Math.round(Math.max(0, Math.min(1, frac)) * 100) + "%", rect.centerX(), cy + 5 * u, 13 * u, 0xFFFFFFFF, Paint.Align.CENTER);
+        // next gun badge
+        rect.set(br - 26 * u, cy - 15 * u, br + 22 * u, cy + 15 * u);
+        pill(c, rect, INK, 0);
+        int showGun = nu > 0 ? nu : Guns.COUNT - 1;
+        c.save();
+        c.translate(rect.centerX(), cy);
+        c.scale(-30 * u, 30 * u);
+        Guns.lockFill = 0xFFFFFFFF;
+        Guns.lockLine = 0xFFFFFFFF;
+        Guns.draw(c, p, path, showGun, nu > 0, 0, time);
+        c.restore();
+        Guns.lockFill = 0xFF1E1A26;
+        Guns.lockLine = 0xFF000000;
+
+        // distance pill
+        rect.set(W - 118 * u, cy - 13 * u, W - 12 * u, cy + 13 * u);
+        pill(c, rect, INK, 0);
+        drawFlag(c, rect.left + 18 * u, cy, 0.8f);
+        text(c, fmt(dist) + "m", rect.left + 32 * u, cy + 6 * u, 16 * u, 0xFFFFFFFF, Paint.Align.LEFT);
+        if (collected > 0) {
+            coinIcon(c, W - 100 * u, cy + 30 * u, 8 * u);
+            shadowText(c, String.valueOf(collected), W - 88 * u, cy + 36 * u, 15 * u, 0xFFFFFFFF, Paint.Align.LEFT);
         }
 
-        shadowText(c, curDist + "m", W / 2f, 104 * u, 36 * u, 0xFFFFFFFF, Paint.Align.CENTER);
-        if (collected > 0) {
-            coinIcon(c, W / 2f - 22 * u, 124 * u, 8 * u);
-            text(c, String.valueOf(collected), W / 2f - 10 * u, 130 * u, 16 * u, 0xFFFFFFFF, Paint.Align.LEFT);
-        }
         boolean grounded = time - contactT < 0.12f;
         if (!intro && grounded && restTime > 0.35f && ammo > 0) {
             float a = 0.6f + 0.4f * (float) Math.sin(time * 6);
             int alpha = (int) (255 * a);
             shadowText(c, "TAP TO FIRE!", W / 2f, H * 0.36f, 26 * u, (alpha << 24) | 0xFFFFFF, Paint.Align.CENTER);
         } else if (ammo == 0 && !grounded) {
-            shadowText(c, "OUT OF AMMO", W / 2f, 156 * u, 15 * u, 0xFFFFE0E0, Paint.Align.CENTER);
+            shadowText(c, "OUT OF AMMO", W / 2f, 150 * u, 15 * u, 0xFFFFE0E0, Paint.Align.CENTER);
         }
     }
 
     private void drawMenu(Canvas c) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0x66E9E2C8);
+        p.setColor(0x55E9E2C8);
         c.drawRect(0, 0, W, H, p);
 
-        // sound and coins
-        pill(c, rSound, 0xFFF4F1EA, 0);
-        text(c, sounds.enabled ? "♪" : "×", rSound.centerX(), rSound.centerY() + 8 * u, 22 * u, sounds.enabled ? 0xFF3C8CE0 : 0xFF999999, Paint.Align.CENTER);
+        // top bar: bullets, best, coins, sound
+        bulletIcon(c, 26 * u, 37 * u, 13 * u);
+        shadowText(c, "x" + startAmmo(gun), 42 * u, 45 * u, 20 * u, 0xFFFFFFFF, Paint.Align.LEFT);
+        drawTrophy(c, W / 2f - 48 * u, 33 * u, 12 * u);
+        shadowText(c, fmt(best()) + "m", W / 2f - 28 * u, 44 * u, 24 * u, INK, Paint.Align.LEFT);
         String cs = fmt(Math.round(shownCoins));
-        p.setTextSize(18 * u);
+        p.setTextSize(16 * u);
         float tw = p.measureText(cs);
-        rect.set(W - 14 * u - tw - 48 * u, 18 * u, W - 14 * u, 56 * u);
-        pill(c, rect, INK, 0);
-        coinIcon(c, rect.left + 20 * u, rect.centerY(), 11 * u);
-        text(c, cs, rect.left + 38 * u, rect.centerY() + 6.5f * u, 18 * u, 0xFFFFFFFF, Paint.Align.LEFT);
+        rect.set(rSound.left - 8 * u - tw - 44 * u, 20 * u, rSound.left - 8 * u, 54 * u);
+        pill(c, rect, INK, COIN);
+        coinIcon(c, rect.left + 17 * u, rect.centerY(), 10 * u);
+        text(c, cs, rect.left + 33 * u, rect.centerY() + 6 * u, 16 * u, COIN, Paint.Align.LEFT);
+        pill(c, rSound, INK, 0);
+        text(c, sounds.enabled ? "♪" : "×", rSound.centerX(), rSound.centerY() + 7 * u, 20 * u, sounds.enabled ? 0xFFFFFFFF : 0xFF8A8F9C, Paint.Align.CENTER);
 
-        // trophy + best
-        drawTrophy(c, W / 2f - 52 * u, 92 * u, 16 * u);
-        shadowText(c, fmt(best()) + "m", W / 2f - 28 * u, 104 * u, 32 * u, INK, Paint.Align.LEFT);
+        // equipped gun
+        float ly = rUp[0].top - 52 * u;
+        String eq = Guns.NAMES[gun];
+        shadowText(c, eq, W / 2f, ly, 18 * u, 0xFFFFFFFF, Paint.Align.CENTER);
+        text(c, Guns.RARITY[Guns.TIER[gun]] + "  ·  " + Guns.perkText(gun), W / 2f, ly + 17 * u, 11 * u, Guns.RARITY_COL[Guns.TIER[gun]], Paint.Align.CENTER);
 
-        // gun selector
+        // powerups banner and cards
+        float bannerY = rUp[0].top - 12 * u;
+        rect.set(rUp[0].left + 10 * u, bannerY - 20 * u, rUp[3].right - 10 * u, bannerY + 6 * u);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xCCF7F1E1);
-        c.drawRoundRect(rGunCard, 18 * u, 18 * u, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(3 * u);
-        p.setColor(INK);
-        c.drawRoundRect(rGunCard, 18 * u, 18 * u, p);
-        text(c, "‹", rLeft.centerX(), rLeft.centerY() + 14 * u, 44 * u, INK, Paint.Align.CENTER);
-        text(c, "›", rRight.centerX(), rRight.centerY() + 14 * u, 44 * u, INK, Paint.Align.CENTER);
-        boolean ok = unlocked(viewGun);
-        c.save();
-        c.translate(W / 2f, 186 * u);
-        float gs = 120 * u;
-        c.rotate(-8);
-        c.scale(-gs, gs);
-        Guns.draw(c, p, path, viewGun, !ok, 0);
-        c.restore();
-        text(c, Guns.NAMES[viewGun], W / 2f, 246 * u, 18 * u, INK, Paint.Align.CENTER);
-        String info;
-        if (ok) {
-            int mag = Guns.MAG[viewGun] + level(2) * (viewGun == 2 ? 3 : 1);
-            info = mag + " rounds · power " + String.format(Locale.US, "%.1f", Guns.RECOIL[viewGun]) + (Guns.AUTO[viewGun] ? " · hold to spray" : "") + (Guns.PELLETS[viewGun] > 1 ? " · spread shot" : "");
-        } else {
-            info = "Locked · fly " + fmt(Guns.UNLOCK[viewGun]) + "m in total (" + fmt(totalDist()) + "m so far)";
-        }
-        text(c, info, W / 2f, 263 * u, 12 * u, ok ? 0xFF6B6255 : 0xFFB0463C, Paint.Align.CENTER);
-        // dots
-        for (int i = 0; i < Guns.COUNT; i++) {
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(i == viewGun ? INK : (unlocked(i) ? 0xFF9C9384 : 0xFFD3CBB8));
-            c.drawCircle(W / 2f + (i - (Guns.COUNT - 1) / 2f) * 12 * u, 135 * u, 3.5f * u, p);
-        }
-
-        text(c, "POWERUPS", 18 * u, 294 * u, 15 * u, INK, Paint.Align.LEFT);
-        for (int i = 0; i < 6; i++) drawUpgrade(c, i);
+        p.setColor(0xDDEBD5A8);
+        c.drawRoundRect(rect, 6 * u, 6 * u, p);
+        text(c, "Buy a POWERUP to upgrade your gun", W / 2f, bannerY - 3 * u, 12.5f * u, 0xFF4A3A2A, Paint.Align.CENTER);
+        for (int i = 0; i < 4; i++) drawUpgrade(c, i);
 
         // fire button
         float pulse = 1f + 0.03f * (float) Math.sin(time * 5);
         c.save();
         c.scale(pulse, pulse, rFire.centerX(), rFire.centerY());
         pill(c, rFire, INK, 0xFFF4F1EA);
-        text(c, ok ? "TAP TO FIRE!" : "LOCKED", rFire.centerX(), rFire.centerY() + 8.5f * u, 24 * u, 0xFFFFFFFF, Paint.Align.CENTER);
+        text(c, "TAP TO FIRE!", rFire.centerX(), rFire.centerY() + 8 * u, 22 * u, 0xFFFFFFFF, Paint.Align.CENTER);
         c.restore();
-        String stats = "Runs " + fmt(prefs.getInt("runs", 0)) + "  ·  Total " + fmt(totalDist()) + "m  ·  Shots " + fmt(prefs.getInt("shots", 0));
-        text(c, stats, W / 2f, Math.min(H - 20 * u, rFire.bottom + 30 * u), 12 * u, 0xFF5F574B, Paint.Align.CENTER);
+
+        // armory button
+        float acx = rArmory.centerX(), acy = rArmory.centerY(), ar = rArmory.width() / 2f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFF4F1EA);
+        c.drawCircle(acx, acy, ar, p);
+        p.setColor(0xFF6A3A2A);
+        c.drawCircle(acx, acy, ar * 0.86f, p);
+        p.setColor(0xFF2A2030);
+        c.drawCircle(acx, acy, ar * 0.74f, p);
+        c.save();
+        c.translate(acx, acy + 4 * u);
+        c.rotate(-20);
+        c.scale(-ar * 0.9f, ar * 0.9f);
+        Guns.draw(c, p, path, gun, false, 0, time);
+        c.restore();
+        text(c, "ARMORY", acx, acy - ar * 0.38f, 11 * u, 0xFFF2D27A, Paint.Align.CENTER);
+        if (anyUnseen()) {
+            float bx = acx + ar * 0.72f, by = acy - ar * 0.72f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(RED);
+            c.drawCircle(bx, by, 11 * u, p);
+            text(c, "!", bx, by + 5 * u, 15 * u, 0xFFFFFFFF, Paint.Align.CENTER);
+        }
+
+        String stats = "Runs " + fmt(prefs.getInt("runs", 0)) + "  ·  Crates " + fmt(prefs.getInt("crates", 0)) + "  ·  Total " + fmt(prefs.getInt("total", 0)) + "m";
+        text(c, stats, (rArmory.right + W) / 2f, H - 40 * u, 11 * u, 0xFF5F574B, Paint.Align.CENTER);
+        int owned = Integer.bitCount(unlockMask() & ((1 << Guns.COUNT) - 1));
+        text(c, owned + "/" + Guns.COUNT + " guns unlocked", (rArmory.right + W) / 2f, H - 58 * u, 12 * u, INK, Paint.Align.CENTER);
     }
 
     private void drawTrophy(Canvas c, float cx, float cy, float s) {
@@ -1248,52 +1465,55 @@ public class GameView extends View {
         c.drawArc(rect, -90, 180, false, p);
     }
 
-    private void drawUpgrade(Canvas c, int i) {
-        RectF r = rUp[i];
+    private void drawUpgrade(Canvas c, int slot) {
+        int i = UP_ORDER[slot];
+        RectF r = rUp[slot];
         c.save();
-        if (upShake[i] > 0) c.translate((float) Math.sin(upShake[i] * 60) * 5 * u, 0);
+        if (upShake[slot] > 0) c.translate((float) Math.sin(upShake[slot] * 60) * 5 * u, 0);
         int lv = level(i);
         boolean max = lv >= UP_MAX[i];
         int cst = cost(i);
         boolean afford = !max && coins() >= cst;
+        float band = 28 * u;
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xEEF7F1E1);
-        c.drawRoundRect(r, 14 * u, 14 * u, p);
-        // coloured bottom band
-        float band = Math.min(26 * u, r.height() * 0.32f);
+        p.setColor(0xFF5C5560);
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
         c.save();
-        c.clipRect(r.left, r.bottom - band, r.right, r.bottom);
+        c.clipRect(r.left, r.bottom - band - 18 * u, r.right, r.bottom);
         p.setColor(afford || max ? UP_COL[i] : 0xFFB9B1A2);
-        c.drawRoundRect(r, 14 * u, 14 * u, p);
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
         c.restore();
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(2.5f * u);
         p.setColor(INK);
-        c.drawRoundRect(r, 14 * u, 14 * u, p);
-        // icon badge
-        float ir = Math.min((r.height() - band) * 0.38f, 22 * u);
-        float icx = r.left + ir + 10 * u, icy = r.top + (r.height() - band) / 2f;
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
+        // badge
+        float ir = Math.min(r.width() * 0.34f, 26 * u);
+        float icx = r.centerX(), icy = r.top + ir + 8 * u;
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFEDE5D2);
         c.drawCircle(icx, icy, ir, p);
         p.setColor(INK);
-        c.drawCircle(icx, icy, ir * 0.82f, p);
-        drawUpIcon(c, i, icx, icy, ir * 0.55f);
-        // texts
-        float tx = icx + ir + 8 * u;
-        float ty = icy - 1 * u;
-        text(c, UP_NAMES[i], tx, ty, 12.5f * u, INK, Paint.Align.LEFT);
-        text(c, "Lv " + lv + "/" + UP_MAX[i] + "  " + UP_DESC[i], tx, ty + 14 * u, 9.5f * u, 0xFF7A7062, Paint.Align.LEFT);
+        c.drawCircle(icx, icy, ir * 0.8f, p);
+        drawUpIcon(c, i, icx, icy, ir * 0.5f);
+        // name and gain on the coloured strip
+        float ny = r.bottom - band - 6 * u;
+        text(c, UP_NAMES[i], r.centerX(), ny, 8 * u, INK, Paint.Align.CENTER);
+        text(c, UP_GAIN[i] + "  Lv " + lv, r.centerX(), ny - 11 * u, 8.5f * u, 0xFFFFFFFF, Paint.Align.CENTER);
         // cost
         float by = r.bottom - band / 2f;
+        rect.set(r.left + 5 * u, r.bottom - band + 3 * u, r.right - 5 * u, r.bottom - 4 * u);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x33000000);
+        c.drawRoundRect(rect, 8 * u, 8 * u, p);
         if (max) {
-            text(c, "MAX", r.centerX(), by + 5 * u, 14 * u, 0xFFFFFFFF, Paint.Align.CENTER);
+            text(c, "MAX", r.centerX(), by + 5 * u, 13 * u, 0xFFFFFFFF, Paint.Align.CENTER);
         } else {
             String s = fmt(cst);
-            p.setTextSize(14 * u);
-            float w = p.measureText(s) + 20 * u;
+            p.setTextSize(13 * u);
+            float w = p.measureText(s) + 18 * u;
             coinIcon(c, r.centerX() - w / 2f + 7 * u, by, 7 * u);
-            text(c, s, r.centerX() - w / 2f + 18 * u, by + 5 * u, 14 * u, 0xFFFFFFFF, Paint.Align.LEFT);
+            text(c, s, r.centerX() - w / 2f + 17 * u, by + 5 * u, 13 * u, afford ? 0xFFFFFFFF : 0xFFF2EEE6, Paint.Align.LEFT);
         }
         c.restore();
     }
@@ -1303,38 +1523,143 @@ public class GameView extends View {
         p.setStyle(Paint.Style.FILL);
         p.setColor(col);
         switch (i) {
-            case 0: // bullet
-                rect.set(x - s * 0.35f, y - s * 0.3f, x + s * 0.35f, y + s);
+            case 0: // bullet with burst
+                for (int k = 0; k < 8; k++) {
+                    double a = k * Math.PI / 4;
+                    c.drawCircle(x + (float) Math.cos(a) * s * 0.95f, y + (float) Math.sin(a) * s * 0.95f, s * 0.14f, p);
+                }
+                rect.set(x - s * 0.28f, y - s * 0.2f, x + s * 0.28f, y + s * 0.65f);
                 c.drawRect(rect, p);
-                rect.set(x - s * 0.35f, y - s, x + s * 0.35f, y + s * 0.1f);
+                rect.set(x - s * 0.28f, y - s * 0.65f, x + s * 0.28f, y + s * 0.05f);
                 c.drawOval(rect, p);
                 break;
             case 1: // "1"
                 text(c, "1", x, y + s * 0.62f, s * 1.9f, col, Paint.Align.CENTER);
                 break;
-            case 2: // magazine
-                rect.set(x - s * 0.45f, y - s, x + s * 0.45f, y + s);
-                c.drawRoundRect(rect, s * 0.15f, s * 0.15f, p);
-                p.setColor(INK);
-                for (int k = 0; k < 3; k++) c.drawRect(x - s * 0.25f, y - s * 0.6f + k * s * 0.55f, x + s * 0.25f, y - s * 0.42f + k * s * 0.55f, p);
+            case 2: // three bullets
+                for (int k = -1; k <= 1; k++) {
+                    float bx = x + k * s * 0.55f;
+                    rect.set(bx - s * 0.18f, y - s * 0.2f, bx + s * 0.18f, y + s * 0.8f);
+                    c.drawRect(rect, p);
+                    rect.set(bx - s * 0.18f, y - s * 0.7f, bx + s * 0.18f, y + s * 0.05f);
+                    c.drawOval(rect, p);
+                }
                 break;
-            case 3: // spring
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(s * 0.25f);
-                path.reset();
-                path.moveTo(x - s * 0.6f, y + s);
-                for (int k = 0; k < 5; k++) path.lineTo(x + (k % 2 == 0 ? s * 0.6f : -s * 0.6f), y + s - (k + 1) * s * 0.4f);
-                c.drawPath(path, p);
-                break;
-            case 4: // coin
-                coinIcon(c, x, y, s);
-                break;
-            default: // crate
+            default: // ammo crate
                 rect.set(x - s, y - s * 0.7f, x + s, y + s * 0.7f);
                 c.drawRoundRect(rect, s * 0.15f, s * 0.15f, p);
                 p.setColor(INK);
-                c.drawRect(x - s * 0.08f, y - s * 0.7f, x + s * 0.08f, y + s * 0.7f, p);
+                for (int k = -1; k <= 1; k++) c.drawRect(x + k * s * 0.45f - s * 0.1f, y - s * 0.4f, x + k * s * 0.45f + s * 0.1f, y + s * 0.4f, p);
                 break;
+        }
+    }
+
+    private void drawArmory(Canvas c) {
+        c.drawColor(0xFF2C3B5E);
+        // soft diagonal pattern
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(16 * u);
+        p.setColor(0x10FFFFFF);
+        for (float x = -H; x < W; x += 60 * u) c.drawLine(x, H, x + H * 0.6f, 0, p);
+        // grid
+        c.save();
+        c.clipRect(0, armTop() - 8 * u, W, H - 80 * u);
+        Guns.lockFill = 0xFFFFFFFF;
+        Guns.lockLine = 0xFFFFFFFF;
+        for (int g = 0; g < Guns.COUNT; g++) {
+            armCard(g, rect);
+            if (rect.bottom < armTop() - 10 * u || rect.top > H) continue;
+            drawArmCard(c, g, new RectF(rect));
+        }
+        c.restore();
+        // header
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF2C3B5E);
+        c.drawRect(0, 0, W, armTop() - 8 * u, p);
+        shadowText(c, "ARMORY", W / 2f, 56 * u, 28 * u, 0xFFF2C14E, Paint.Align.CENTER);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2 * u);
+        p.setColor(0xFFF2C14E);
+        c.drawLine(W / 2f - 70 * u, 66 * u, W / 2f + 70 * u, 66 * u, p);
+        for (int sgn = -1; sgn <= 1; sgn += 2) {
+            c.save();
+            c.translate(W / 2f + sgn * 100 * u, 44 * u);
+            c.rotate(sgn * 25);
+            c.scale(-sgn * 34 * u, 34 * u);
+            Guns.lockFill = 0xFFF2C14E;
+            Guns.lockLine = 0xFFF2C14E;
+            Guns.draw(c, p, path, 1, true, 0, time);
+            c.restore();
+        }
+        text(c, Integer.bitCount(unlockMask() & ((1 << Guns.COUNT) - 1)) + "/" + Guns.COUNT + " unlocked  ·  best " + fmt(best()) + "m", W / 2f, 84 * u, 11 * u, 0xFFB8C2DA, Paint.Align.CENTER);
+        // footer
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF2C3B5E);
+        c.drawRect(0, H - 80 * u, W, H, p);
+        p.setColor(0xFFF4F1EA);
+        c.drawCircle(rArmBack.centerX(), rArmBack.centerY(), rArmBack.width() / 2f, p);
+        p.setColor(INK);
+        c.drawCircle(rArmBack.centerX(), rArmBack.centerY(), rArmBack.width() / 2f - 4 * u, p);
+        path.reset();
+        float bx = rArmBack.centerX(), by = rArmBack.centerY();
+        path.moveTo(bx - 9 * u, by);
+        path.lineTo(bx + 6 * u, by - 9 * u);
+        path.lineTo(bx + 6 * u, by + 9 * u);
+        path.close();
+        p.setColor(0xFFF4F1EA);
+        c.drawPath(path, p);
+        text(c, "Tap a gun to equip it", (rArmBack.right + W) / 2f, by + 5 * u, 12 * u, 0xFFB8C2DA, Paint.Align.CENTER);
+        Guns.lockFill = 0xFF1E1A26;
+        Guns.lockLine = 0xFF000000;
+    }
+
+    private void drawArmCard(Canvas c, int g, RectF r) {
+        boolean ok = unlocked(g);
+        boolean eq = g == gun;
+        int tier = Guns.TIER[g];
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF1F2A44);
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
+        float band = 20 * u;
+        c.save();
+        c.clipRect(r.left, r.bottom - band, r.right, r.bottom);
+        p.setColor(ok ? Guns.RARITY_COL[tier] : 0xFF4A556E);
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
+        c.restore();
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth((eq ? 3 : 2) * u);
+        p.setColor(eq ? TEAL : 0xFF3A4A6E);
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
+        text(c, Guns.NAMES[g].toUpperCase(Locale.US), r.centerX(), r.top + 16 * u, 9.5f * u, 0xFFFFFFFF, Paint.Align.CENTER);
+        text(c, Guns.RARITY[tier], r.centerX(), r.top + 28 * u, 8 * u, Guns.RARITY_COL[tier], Paint.Align.CENTER);
+        c.save();
+        c.translate(r.centerX(), r.top + (r.height() - band) * 0.6f);
+        float s = r.width() * (Guns.SHAPE[g] == 3 ? 0.46f : 0.62f);
+        c.scale(-s, s);
+        Guns.draw(c, p, path, g, !ok, 0, time);
+        c.restore();
+        String foot = ok ? Guns.perkText(g) : "Reach " + fmt(Guns.REACH[g]) + "m";
+        text(c, foot, r.centerX(), r.bottom - 6 * u, 9 * u, 0xFFFFFFFF, Paint.Align.CENTER);
+        if (eq) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(3 * u);
+            p.setColor(TEAL);
+            path.reset();
+            path.moveTo(r.left + 8 * u, r.top + 12 * u);
+            path.lineTo(r.left + 12 * u, r.top + 16 * u);
+            path.lineTo(r.left + 19 * u, r.top + 7 * u);
+            c.drawPath(path, p);
+        } else if (!ok) {
+            // padlock
+            float lx = r.left + 13 * u, ly = r.top + 13 * u;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2 * u);
+            p.setColor(0xFFB8C2DA);
+            rect.set(lx - 4 * u, ly - 7 * u, lx + 4 * u, ly + 1 * u);
+            c.drawArc(rect, 180, 180, false, p);
+            p.setStyle(Paint.Style.FILL);
+            rect.set(lx - 6 * u, ly - 2 * u, lx + 6 * u, ly + 7 * u);
+            c.drawRoundRect(rect, 2 * u, 2 * u, p);
         }
     }
 
@@ -1354,16 +1679,14 @@ public class GameView extends View {
         c.drawRoundRect(rect, 16 * u, 16 * u, p);
         text(c, "YOU REACHED", W / 2f, py + 42 * u, 20 * u, 0xFFFFFFFF, Paint.Align.CENTER);
         float tally = Math.min(1f, Math.max(0f, (resultT - 0.3f) / 0.8f));
-        // distance pill
         RectF r1 = new RectF(px + 24 * u, py + 62 * u, px + pw - 24 * u, py + 102 * u);
         pill(c, r1, INK, 0);
-        drawFlag(c, r1.left + 24 * u, r1.centerY());
+        drawFlag(c, r1.left + 24 * u, r1.centerY(), 1f);
         text(c, fmt(Math.round(runDist * tally)) + "m", r1.left + 48 * u, r1.centerY() + 8 * u, 22 * u, 0xFFFFFFFF, Paint.Align.LEFT);
         if (newBest && tally >= 1f) {
             float a = 0.75f + 0.25f * (float) Math.sin(time * 8);
             text(c, "NEW BEST!", r1.right - 14 * u, r1.centerY() + 6 * u, 14 * u, ((int) (255 * a) << 24) | 0xFFD54F, Paint.Align.RIGHT);
         }
-        // arrow
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFFFE27A);
         path.reset();
@@ -1373,41 +1696,40 @@ public class GameView extends View {
         path.lineTo(W / 2f, ay + 14 * u);
         path.close();
         c.drawPath(path, p);
-        // coins pill
         RectF r2 = new RectF(px + 24 * u, py + 146 * u, px + pw - 24 * u, py + 186 * u);
         pill(c, r2, INK, 0);
         coinIcon(c, r2.left + 24 * u, r2.centerY(), 11 * u);
         text(c, fmt(Math.round(runCoins * tally)), r2.left + 48 * u, r2.centerY() + 8 * u, 22 * u, 0xFFFFFFFF, Paint.Align.LEFT);
         if (collected > 0)
             text(c, "incl. " + collected + " picked up", r2.right - 14 * u, r2.centerY() + 5 * u, 11 * u, 0xFFB8BED0, Paint.Align.RIGHT);
-        text(c, runShots + " shots fired", W / 2f, py + 208 * u, 12 * u, 0xFFCDD2E0, Paint.Align.CENTER);
+        text(c, runShots + " shots  ·  " + cratesHit + " crates", W / 2f, py + 208 * u, 12 * u, 0xFFCDD2E0, Paint.Align.CENTER);
         rCollect.offsetTo(rCollect.left, py + ph - 76 * u);
         pill(c, rCollect, INK, 0xFFF4F1EA);
         text(c, "COLLECT", rCollect.centerX(), rCollect.centerY() + 7.5f * u, 21 * u, 0xFFFFFFFF, Paint.Align.CENTER);
     }
 
-    private void drawFlag(Canvas c, float x, float y) {
+    private void drawFlag(Canvas c, float x, float y, float sc) {
+        float s = u * sc;
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(2.5f * u);
+        p.setStrokeWidth(2.5f * s);
         p.setColor(0xFFFFFFFF);
-        c.drawLine(x - 6 * u, y + 11 * u, x - 6 * u, y - 11 * u, p);
+        c.drawLine(x - 6 * s, y + 11 * s, x - 6 * s, y - 11 * s, p);
         p.setStyle(Paint.Style.FILL);
         p.setColor(RED);
         path.reset();
-        path.moveTo(x - 6 * u, y - 11 * u);
-        path.lineTo(x + 10 * u, y - 5 * u);
-        path.lineTo(x - 6 * u, y + 1 * u);
+        path.moveTo(x - 6 * s, y - 11 * s);
+        path.lineTo(x + 10 * s, y - 5 * s);
+        path.lineTo(x - 6 * s, y + 1 * s);
         path.close();
         c.drawPath(path, p);
     }
 
     private void drawToast(Canvas c) {
         float a = Math.min(1f, toastT / 0.3f);
-        p.setTextSize(14 * u);
+        p.setTextSize(13 * u);
         float tw = p.measureText(toast) + 32 * u;
         tw = Math.min(tw, W - 20 * u);
-        float y = screen == PLAY ? H * 0.22f : 64 * u;
-        if (screen == MENU) y = rFire.top - 40 * u;
+        float y = screen == PLAY ? 100 * u : (screen == MENU ? rFire.bottom + 14 * u : H - 130 * u);
         rect.set(W / 2f - tw / 2f, y, W / 2f + tw / 2f, y + 34 * u);
         p.setStyle(Paint.Style.FILL);
         p.setColor(INK);

@@ -1,6 +1,10 @@
 package com.dailyapps.kickback;
 
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.LightingColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -10,37 +14,104 @@ import android.graphics.RectF;
  * (the caller flips the canvas so the grip ends up on the correct side as it spins).
  */
 public class Guns {
-    public static final String[] NAMES = {"Pocket Pistol", "Revolver", "Buzz SMG", "Pump Shotgun", "Hand Cannon", "Ion Blaster"};
-    /** Rounds per magazine before upgrades. */
-    public static final int[] MAG = {7, 6, 22, 4, 5, 10};
+    public static final int BASIC = 0, RARE = 1, EPIC = 2, LEGENDARY = 3;
+    public static final String[] RARITY = {"BASIC", "RARE", "EPIC", "LEGENDARY"};
+    public static final int[] RARITY_COL = {0xFF8A93A6, 0xFF4F8DF0, 0xFFA45CF0, 0xFFF0A630};
+    public static final int PERK_NONE = 0, PERK_POWER = 1, PERK_COINS = 2, PERK_AMMO = 3, PERK_FIRST = 4;
+
+    public static final String[] NAMES = {"Basic Gun", "Outlaw", "Buzz SMG", "Zapper", "Pump Shotgun", "Hand Cannon", "Gold Outlaw", "Ion Blaster", "Gears Gun", "Rainbow Gun"};
+    /** Which drawing each gun uses: 0 pistol, 1 revolver, 2 smg, 3 shotgun, 4 cannon, 5 blaster. */
+    public static final int[] SHAPE = {0, 1, 2, 5, 3, 4, 1, 5, 2, 3};
+    /** Colour treatment: 0 none, 1 gold, 2 green, 3 brass, 4 rainbow. */
+    public static final int[] TINT = {0, 0, 0, 2, 0, 0, 1, 0, 3, 4};
+    public static final int[] TIER = {BASIC, BASIC, RARE, RARE, EPIC, EPIC, EPIC, LEGENDARY, LEGENDARY, LEGENDARY};
+    public static final int[] PERK = {PERK_NONE, PERK_POWER, PERK_COINS, PERK_AMMO, PERK_FIRST, PERK_POWER, PERK_COINS, PERK_POWER, PERK_AMMO, PERK_POWER};
+    /** Perk size in percent (ammo perk: extra rounds per crate instead). */
+    public static final int[] PERK_VAL = {0, 10, 15, 1, 20, 15, 30, 20, 2, 25};
+    /** Distance to reach in a single run to unlock. */
+    public static final int[] REACH = {0, 120, 200, 300, 400, 520, 650, 800, 1000, 1300};
+    /** Starting rounds before upgrades. */
+    public static final int[] MAG = {4, 4, 12, 5, 3, 3, 4, 5, 14, 4};
     /** Recoil velocity per shot, m/s. */
-    public static final float[] RECOIL = {8.0f, 10.5f, 3.4f, 15.5f, 12.5f, 8.5f};
+    public static final float[] RECOIL = {8.0f, 10.0f, 3.4f, 8.5f, 15.0f, 12.5f, 10.5f, 9.0f, 3.8f, 15.5f};
     /** Spin added per shot, rad/s (muzzle climb). */
-    public static final float[] KICK = {7.0f, 8.5f, 2.6f, 10.5f, 5.5f, 4.0f};
+    public static final float[] KICK = {7.0f, 8.5f, 2.6f, 4.5f, 10.5f, 5.5f, 8.0f, 4.0f, 2.4f, 9.5f};
     /** Minimum time between shots, seconds. */
-    public static final float[] DELAY = {0.12f, 0.22f, 0.065f, 0.4f, 0.3f, 0.15f};
+    public static final float[] DELAY = {0.12f, 0.22f, 0.065f, 0.15f, 0.4f, 0.3f, 0.2f, 0.15f, 0.06f, 0.35f};
     /** Hold to keep firing. */
-    public static final boolean[] AUTO = {false, false, true, false, false, true};
+    public static final boolean[] AUTO = {false, false, true, false, false, false, false, true, true, false};
     /** Bullets (tracers) per shot. */
-    public static final int[] PELLETS = {1, 1, 1, 6, 1, 1};
-    /** Muzzle position along the barrel (m) and its offset towards the top of the slide. */
-    public static final float[] MUZZLE = {0.42f, 0.58f, 0.47f, 0.78f, 0.55f, 0.52f};
-    public static final float[] MUZZLE_Y = {-0.06f, -0.06f, -0.04f, -0.05f, -0.08f, -0.05f};
-    /** Collision radius. */
-    public static final float[] RADIUS = {0.34f, 0.38f, 0.38f, 0.48f, 0.42f, 0.4f};
-    /** Total distance (all runs) needed to unlock. */
-    public static final int[] UNLOCK = {0, 400, 1100, 2400, 4500, 8000};
-    /** Gunshot pitch for the sound synth. */
-    public static final float[] PITCH = {1.0f, 0.8f, 1.25f, 0.6f, 0.55f, 1.6f};
+    public static final int[] PELLETS = {1, 1, 1, 1, 6, 1, 1, 1, 1, 7};
+    /** Gunshot pitch for the sound synth (negative = zap). */
+    public static final float[] PITCH = {1.0f, 0.8f, 1.25f, -1f, 0.6f, 0.55f, 0.85f, -1f, 1.15f, 0.65f};
+
+    /** Per-shape geometry. */
+    private static final float[] S_MUZZLE = {0.42f, 0.58f, 0.47f, 0.78f, 0.55f, 0.52f};
+    private static final float[] S_MUZZLE_Y = {-0.06f, -0.06f, -0.04f, -0.05f, -0.08f, -0.05f};
+    private static final float[] S_RADIUS = {0.34f, 0.38f, 0.38f, 0.48f, 0.42f, 0.4f};
 
     public static final int COUNT = NAMES.length;
 
+    public static float muzzle(int g) { return S_MUZZLE[SHAPE[g]]; }
+    public static float muzzleY(int g) { return S_MUZZLE_Y[SHAPE[g]]; }
+    public static float radius(int g) { return S_RADIUS[SHAPE[g]]; }
+
+    public static String perkText(int g) {
+        switch (PERK[g]) {
+            case PERK_POWER: return "+" + PERK_VAL[g] + "% power";
+            case PERK_COINS: return "+" + PERK_VAL[g] + "% coins";
+            case PERK_AMMO: return "+" + PERK_VAL[g] + " ammo per crate";
+            case PERK_FIRST: return "+" + PERK_VAL[g] + "% 1st shot";
+            default: return "no perk";
+        }
+    }
+
+    /** Colour used for locked silhouettes. */
+    public static int lockFill = 0xFF1E1A26, lockLine = 0xFF000000;
+
+    private static final ColorMatrix HUE = new ColorMatrix();
+
+    private static ColorFilter tint(int g, float time) {
+        switch (TINT[g]) {
+            case 1: return new LightingColorFilter(0xFFE6B070, 0xFF3A2400);
+            case 2: return new LightingColorFilter(0xFF8CFF9A, 0xFF002A12);
+            case 3: return new LightingColorFilter(0xFFE8BC7A, 0xFF241400);
+            case 4: {
+                hue(HUE, (time * 90f) % 360f);
+                return new ColorMatrixColorFilter(HUE);
+            }
+            default: return null;
+        }
+    }
+
+    private static void hue(ColorMatrix cm, float degrees) {
+        double a = Math.toRadians(degrees);
+        float c = (float) Math.cos(a), s = (float) Math.sin(a);
+        float lr = 0.213f, lg = 0.715f, lb = 0.072f;
+        cm.set(new float[]{
+                lr + c * (1 - lr) + s * (-lr), lg + c * (-lg) + s * (-lg), lb + c * (-lb) + s * (1 - lb), 0, 0,
+                lr + c * (-lr) + s * 0.143f, lg + c * (1 - lg) + s * 0.140f, lb + c * (-lb) + s * (-0.283f), 0, 0,
+                lr + c * (-lr) + s * (-(1 - lr)), lg + c * (-lg) + s * lg, lb + c * (1 - lb) + s * lb, 0, 0,
+                0, 0, 0, 1, 0});
+        // boost saturation a little so the rainbow reads on grey metal
+        ColorMatrix sat = new ColorMatrix();
+        sat.setSaturation(1.6f);
+        cm.postConcat(sat);
+        ColorMatrix tintm = new ColorMatrix(new float[]{
+                1, 0, 0, 0, 60,
+                0, 1, 0, 0, -20,
+                0, 0, 1, 0, 30,
+                0, 0, 0, 1, 0});
+        cm.preConcat(tintm);
+    }
+
     private static final int OUT = 0xFF2E2838;
 
-    public static void draw(Canvas c, Paint p, Path path, int g, boolean locked, float flash) {
+    public static void draw(Canvas c, Paint p, Path path, int g, boolean locked, float flash, float time) {
         p.setStrokeJoin(Paint.Join.ROUND);
         p.setStrokeCap(Paint.Cap.ROUND);
-        switch (g) {
+        if (!locked) p.setColorFilter(tint(g, time));
+        switch (SHAPE[g]) {
             case 1: revolver(c, p, path, locked); break;
             case 2: smg(c, p, path, locked); break;
             case 3: shotgun(c, p, path, locked); break;
@@ -48,10 +119,11 @@ public class Guns {
             case 5: blaster(c, p, path, locked, flash); break;
             default: pistol(c, p, path, locked); break;
         }
+        p.setColorFilter(null);
     }
 
     private static int col(int c, boolean locked) {
-        return locked ? 0xFF1E1A26 : c;
+        return locked ? lockFill : c;
     }
 
     private static void shape(Canvas c, Paint p, Path path, int fill, boolean locked) {
@@ -60,7 +132,7 @@ public class Guns {
         c.drawPath(path, p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(0.028f);
-        p.setColor(locked ? 0xFF000000 : OUT);
+        p.setColor(locked ? lockLine : OUT);
         c.drawPath(path, p);
     }
 
@@ -89,7 +161,7 @@ public class Guns {
     private static void triggerGuard(Canvas c, Paint p, float cx, float top, float w, boolean locked) {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(0.03f);
-        p.setColor(locked ? 0xFF000000 : OUT);
+        p.setColor(locked ? lockLine : OUT);
         c.drawArc(new RectF(cx - w, top - w * 0.7f, cx + w, top + w * 1.1f), 0, 180, false, p);
         p.setStrokeWidth(0.025f);
         c.drawLine(cx - w * 0.15f, top, cx - w * 0.35f, top + w * 0.6f, p);

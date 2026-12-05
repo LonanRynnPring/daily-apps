@@ -22,7 +22,7 @@ public class Sounds {
             public void run() {
                 try {
                     for (int g = 0; g < Guns.COUNT; g++) {
-                        short[] pcm = g == 5 ? zap() : shot(Guns.PITCH[g], g);
+                        short[] pcm = Guns.PITCH[g] < 0 ? zap() : shot(Guns.PITCH[g], g);
                         shots[g][0] = make(pcm);
                         shots[g][1] = make(pcm);
                     }
