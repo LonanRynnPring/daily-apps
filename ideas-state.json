@@ -8,9 +8,9 @@
       "date": "2026-12-05"
     },
     "05/12/2026 16:50:29": {
-      "status": "pending",
+      "status": "built",
       "app": "2026-11-22-fuse-dactyl",
-      "note": "recolour the background of the gold rush mode to green",
+      "note": "Gold Rush mode now uses a green background gradient instead of the sky blue one (v2.2)",
       "date": "2026-12-05"
     }
   }
