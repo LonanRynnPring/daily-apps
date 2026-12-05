@@ -1,0 +1,4 @@
+{
+  "note": "Tracks which Google Form suggestions have been shown to the owner and what happened to them. Keyed by the form timestamp. Never stores the suggestion text.",
+  "ideas": {}
+}

@@ -67,14 +67,7 @@ details p { margin: 6px 0 0; }
 .empty { color: var(--soft); }
 .suggest { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 10px; scroll-margin-top: 16px; }
 .suggest p { margin: 0; color: var(--soft); font-size: 0.9rem; }
-.suggest label { font-weight: 600; font-size: 0.88rem; display: grid; gap: 6px; }
-.suggest select, .suggest textarea { font: inherit; font-weight: 400; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; }
-.suggest textarea { min-height: 120px; resize: vertical; }
-.suggest select:focus-visible, .suggest textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .suggest .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
-.suggest .count { font-size: 0.8rem; color: var(--soft); font-variant-numeric: tabular-nums; }
-.suggest button { font: inherit; font-weight: 600; font-size: 0.9rem; border: 0; cursor: pointer; padding: 10px 16px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); }
-.suggest button:disabled { opacity: 0.5; cursor: default; }
 footer { color: var(--soft); font-size: 0.82rem; }
 footer a { color: inherit; }
 @media (prefers-reduced-motion: no-preference) { .btn { transition: transform .08s; } .btn:active { transform: translateY(1px); } }
@@ -129,18 +122,8 @@ footer a { color: inherit; }
 
   <section class="suggest" id="suggest" aria-labelledby="suggest-h">
     <h2 id="suggest-h">Suggest a change</h2>
-    <p>Got an idea to make one of these apps better? Describe it here. The owner reads every suggestion and picks which ones get built.</p>
-    <label>App
-      <select id="s-app"><option value="">Choose an app…</option></select>
-    </label>
-    <label>Your idea
-      <textarea id="s-idea" maxlength="1500" placeholder="e.g. In Beat Grid, let me save my favourite bass sound as a preset."></textarea>
-    </label>
-    <div class="row">
-      <span class="count" id="s-count">0 / 1500</span>
-      <button type="button" id="s-go" disabled>Continue on GitHub</button>
-    </div>
-    <p>Suggestions are posted as plain text on GitHub, so you'll need a free GitHub account. You'll see your idea filled in and just tap <em>Create</em>.</p>
+    <p>Got an idea to make one of these apps better, or an idea for a new one? Tap <em>Suggest a change</em> on any app above, or use the button below. It's a short Google Form: no account needed, text only. The owner reads every suggestion and picks which ones get built.</p>
+    <div class="row"><a class="btn" id="s-general" href="#" target="_blank" rel="noopener">Suggest a change</a></div>
   </section>
 
   <section class="help">
@@ -265,55 +248,32 @@ footer a { color: inherit; }
     src.href = `${GH}/tree/main/apps/${a.folder}`;
     src.textContent = "Source";
     acts.appendChild(src);
-    const sg = document.createElement("a");
-    sg.className = "btn ghost";
-    sg.href = "#suggest";
-    sg.textContent = "Suggest a change";
-    sg.addEventListener("click", () => { $("s-app").value = a.name; updateSuggest(); setTimeout(() => $("s-idea").focus(), 300); });
-    acts.appendChild(sg);
+    acts.appendChild(suggestLink(a.name));
     el.appendChild(acts);
     return el;
   }
 
-  // ---- suggestions: build a pre-filled GitHub issue (plain text only, nothing is sent from this page)
-  const MAX_IDEA = 1500;
-  function fillAppChoices() {
-    const sel = $("s-app");
-    const keep = sel.value;
-    while (sel.options.length > 1) sel.remove(1);
-    const names = ["Sudoku Together", "Bridge Blitz"].concat(apps.map((a) => a.name));
-    const seen = new Set();
-    names.forEach((n) => {
-      if (seen.has(n)) return;
-      seen.add(n);
-      const o = document.createElement("option");
-      o.value = n; o.textContent = n; sel.appendChild(o);
-    });
-    const other = document.createElement("option");
-    other.value = "Other / new app idea"; other.textContent = "Other / new app idea"; sel.appendChild(other);
-    if (keep) sel.value = keep;
+  // ---- suggestions go to a Google Form (plain text). The App question can be pre-filled.
+  const FORM = "https://docs.google.com/forms/d/e/1FAIpQLSeJR12GkDJvPxGYOT5CZw2_wz5NpZy5WAL3pgLH5B9ogAYKEg/viewform";
+  const APP_ENTRY = ""; // e.g. "entry.123456789"; empty = open the form without pre-filling
+  function formUrl(appName) {
+    if (!appName || !APP_ENTRY) return FORM;
+    return FORM + "?usp=pp_url&" + APP_ENTRY + "=" + encodeURIComponent(appName);
   }
-  function updateSuggest() {
-    const t = $("s-idea").value;
-    $("s-count").textContent = t.length + " / " + MAX_IDEA;
-    $("s-go").disabled = !$("s-app").value || t.trim().length < 5;
+  function suggestLink(appName) {
+    const sg = document.createElement("a");
+    sg.className = "btn ghost";
+    sg.href = formUrl(appName);
+    sg.target = "_blank";
+    sg.rel = "noopener";
+    sg.textContent = "Suggest a change";
+    return sg;
   }
-  function plain(s, max) {
-    // strip control characters; GitHub shows it as text in an issue
-    return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max);
-  }
-  $("s-idea").addEventListener("input", updateSuggest);
-  $("s-app").addEventListener("change", updateSuggest);
-  $("s-go").addEventListener("click", () => {
-    const app = plain($("s-app").value, 80);
-    const idea = plain($("s-idea").value, MAX_IDEA);
-    if (!app || idea.length < 5) return;
-    const short = idea.replace(/\s+/g, " ").slice(0, 60) + (idea.length > 60 ? "…" : "");
-    const url = GH + "/issues/new?template=change-idea.yml"
-      + "&title=" + encodeURIComponent("[Idea] " + app + ": " + short)
-      + "&app=" + encodeURIComponent(app)
-      + "&idea=" + encodeURIComponent(idea);
-    window.open(url, "_blank", "noopener");
+  $("s-general").href = formUrl("");
+  document.querySelectorAll(".web .app").forEach((el) => {
+    const nm = el.querySelector(".name");
+    const acts = el.querySelector(".acts");
+    if (nm && acts) acts.appendChild(suggestLink(nm.textContent.trim()));
   });
 
   async function load() {
@@ -334,7 +294,6 @@ footer a { color: inherit; }
       const sp = document.createElement("span"); sp.textContent = t; $("stats").appendChild(sp);
     });
     render();
-    fillAppChoices();
 
     // real app names from each manifest (same site, small files)
     await Promise.all(apps.map(async (a) => {
@@ -346,7 +305,6 @@ footer a { color: inherit; }
       } catch (e) {}
     }));
     render();
-    fillAppChoices();
 
     // which builds have a downloadable APK
     try {
