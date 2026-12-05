@@ -40,7 +40,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-public class MainActivity extends Activity implements GridView.Listener {
+public class MainActivity extends Activity implements GridView.Listener, BassView.Listener, PadView.Listener {
     private static final int BG = 0xFF15171C;
     private static final int PANEL = 0xFF232731;
     private static final int ACCENT = 0xFFFF5A5F;
@@ -54,6 +54,16 @@ public class MainActivity extends Activity implements GridView.Listener {
     private final Random rnd = new Random();
 
     private GridView grid;
+    private BassView bassView;
+    private PadView padView;
+    private View bassPanel, padPanel;
+    private final Button[] viewBtns = new Button[3];
+    private final Button[] bassToolBtns = new Button[3];
+    private Button recBtn;
+    private TextView padHint;
+    private int viewMode = 0;
+    private boolean recOn = false;
+    private int[] clipBass = null;
     private Button playBtn, songBtn, lenBtn;
     private TextView bpmText, swingLabel, chainText, kitText;
     private SeekBar swingBar;
@@ -93,6 +103,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         engine = new AudioEngine(seq);
         lastState = project.encode();
         buildUi();
+        viewMode = Math.max(0, Math.min(2, prefs.getInt("view", 0)));
+        setBassTool(0);
         refreshAll();
     }
 
@@ -167,10 +179,77 @@ public class MainActivity extends Activity implements GridView.Listener {
         }
         root.addView(pr);
 
+        // view switcher: drums / bass / pads
+        LinearLayout vr = row();
+        vr.setPadding(0, 0, 0, (int) (4 * dp));
+        String[] vnames = {"Drums", "Bass", "Pads"};
+        for (int i = 0; i < 3; i++) {
+            final int fi = i;
+            Button bt = button(vnames[i], PANEL);
+            bt.setTextSize(14);
+            bt.setOnClickListener(v -> setViewMode(fi));
+            viewBtns[i] = bt;
+            vr.addView(bt, new LinearLayout.LayoutParams(0, (int) (38 * dp), 1));
+        }
+        root.addView(vr);
+
+        android.widget.FrameLayout area = new android.widget.FrameLayout(this);
         grid = new GridView(this);
         grid.bind(project, seq);
         grid.setListener(this);
-        root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
+        area.addView(grid, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout bp = new LinearLayout(this);
+        bp.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout btools = row();
+        btools.setPadding(0, 0, 0, (int) (4 * dp));
+        String[] tnames = {"Note", "Accent", "Slide"};
+        for (int i = 0; i < 3; i++) {
+            final int fi = i;
+            Button bt = button(tnames[i], PANEL);
+            bt.setTextSize(12);
+            bt.setOnClickListener(v -> setBassTool(fi));
+            bassToolBtns[i] = bt;
+            btools.addView(bt, new LinearLayout.LayoutParams(0, (int) (36 * dp), 1));
+        }
+        Button bgen = button("Generate", PANEL);
+        bgen.setTextSize(12);
+        bgen.setOnClickListener(v -> chooseBassGenerate());
+        btools.addView(bgen, new LinearLayout.LayoutParams(0, (int) (36 * dp), 1.2f));
+        Button bsnd = button("Sound", Project.BASS_COLOR);
+        bsnd.setTextSize(12);
+        bsnd.setTextColor(Color.BLACK);
+        bsnd.setOnClickListener(v -> bassDialog());
+        btools.addView(bsnd, new LinearLayout.LayoutParams(0, (int) (36 * dp), 1f));
+        bp.addView(btools);
+        bassView = new BassView(this);
+        bassView.bind(project, seq);
+        bassView.setListener(this);
+        bp.addView(bassView, new LinearLayout.LayoutParams(-1, 0, 1));
+        bassPanel = bp;
+        area.addView(bp, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout pp = new LinearLayout(this);
+        pp.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout prow = row();
+        recBtn = button("●  Rec", PANEL);
+        recBtn.setTextSize(14);
+        recBtn.setOnClickListener(v -> toggleRec());
+        prow.addView(recBtn, lp(96, 40, 0));
+        padHint = new TextView(this);
+        padHint.setTextColor(0xFF9AA3B0);
+        padHint.setTextSize(12);
+        padHint.setPadding((int) (8 * dp), 0, 0, 0);
+        prow.addView(padHint, new LinearLayout.LayoutParams(0, -2, 1));
+        pp.addView(prow);
+        padView = new PadView(this);
+        padView.bind(project, seq);
+        padView.setListener(this);
+        pp.addView(padView, new LinearLayout.LayoutParams(-1, 0, 1));
+        padPanel = pp;
+        area.addView(pp, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
+        root.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
 
         // steps + swing
         LinearLayout sr = row();
@@ -305,9 +384,205 @@ public class MainActivity extends Activity implements GridView.Listener {
         styleButton(songBtn, project.songMode ? 0xFF4FD1C5 : PANEL, 0);
         songBtn.setTextColor(project.songMode ? Color.BLACK : Color.WHITE);
         grid.setPattern(editing);
+        bassView.setPattern(editing);
         refreshPatterns();
         refreshChain();
+        refreshViewMode();
         grid.invalidate();
+        bassView.invalidate();
+    }
+
+    private void setViewMode(int m) {
+        viewMode = m;
+        if (m != 2 && recOn) toggleRec();
+        prefs.edit().putInt("view", m).apply();
+        refreshViewMode();
+    }
+
+    private void refreshViewMode() {
+        grid.setVisibility(viewMode == 0 ? View.VISIBLE : View.GONE);
+        bassPanel.setVisibility(viewMode == 1 ? View.VISIBLE : View.GONE);
+        padPanel.setVisibility(viewMode == 2 ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < 3; i++) {
+            int col = i == 1 ? Project.BASS_COLOR : (i == 2 ? 0xFF9F7AEA : ACCENT);
+            styleButton(viewBtns[i], viewMode == i ? col : PANEL, 0);
+            viewBtns[i].setTextColor(viewMode == i && i == 1 ? Color.BLACK : Color.WHITE);
+        }
+        padHint.setText(recOn ? "Recording into pattern " + Project.letter(playing ? seq.uiPattern : editing)
+                + ": hits snap to the nearest 16th" : "Play the drums. Turn on Rec to record into the pattern.");
+    }
+
+    private int bassTool = 0;
+
+    private void setBassTool(int t) {
+        bassTool = t;
+        bassView.setTool(t);
+        for (int i = 0; i < 3; i++) {
+            styleButton(bassToolBtns[i], bassTool == i ? 0xFF3E5A61 : PANEL, bassTool == i ? Project.BASS_COLOR : 0);
+        }
+    }
+
+    private void toggleRec() {
+        recOn = !recOn;
+        padView.setRecording(recOn);
+        styleButton(recBtn, recOn ? ACCENT : PANEL, 0);
+        recBtn.setText(recOn ? "●  Rec on" : "●  Rec");
+        if (recOn && !playing) togglePlay();
+        refreshViewMode();
+    }
+
+    @Override
+    public void onPad(int track) {
+        seq.trigger(track);
+        if (!recOn || !playing) return;
+        int s = seq.quantizedStep(System.nanoTime() - engine.latencyNs);
+        int pat = seq.uiPattern;
+        if (s < 0 || pat < 0 || pat >= Project.PATTERNS) return;
+        if (project.steps[pat][track][s] == 0) {
+            project.steps[pat][track][s] = 2;
+            committed(false);
+            refreshPatterns();
+            grid.invalidate();
+        }
+    }
+
+    @Override
+    public void onBassChanged() {
+        committed(false);
+        refreshPatterns();
+    }
+
+    private void chooseBassGenerate() {
+        new AlertDialog.Builder(this)
+                .setTitle("Bass line for " + Project.letter(editing) + " in " + Project.NOTE_NAMES[project.bassRoot]
+                        + " " + Project.SCALE_NAMES[project.bassScale].toLowerCase())
+                .setItems(Presets.BASS_STYLES, (d, w) -> {
+                    committed(true);
+                    Presets.generateBass(project, editing, w, rnd);
+                    committed(true);
+                    bassView.invalidate();
+                    refreshPatterns();
+                    if (!playing) togglePlay();
+                    Toast.makeText(this, "New bass line. Not quite? Tap Mutate or Undo.", Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void bassDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (18 * dp);
+        box.setPadding(pad, (int) (8 * dp), pad, 0);
+
+        LinearLayout r1 = row();
+        final CheckBox mute = new CheckBox(this);
+        mute.setText("Mute bass");
+        mute.setChecked(project.bassMute);
+        mute.setOnCheckedChangeListener((c, on) -> { project.bassMute = on; bassView.invalidate(); committed(false); });
+        r1.addView(mute, new LinearLayout.LayoutParams(0, -2, 1));
+        Button hear = button("▶ Hear", Project.BASS_COLOR);
+        hear.setTextColor(Color.BLACK);
+        hear.setOnClickListener(v -> seq.triggerBass(0));
+        r1.addView(hear, lp(90, 40, 0));
+        box.addView(r1);
+
+        LinearLayout r2 = row();
+        r2.setPadding(0, (int) (8 * dp), 0, 0);
+        final Button key = button("Key: " + Project.NOTE_NAMES[project.bassRoot], 0xFF3A3F4A);
+        key.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Key")
+                .setSingleChoiceItems(Project.NOTE_NAMES, project.bassRoot, (d, w) -> {
+                    project.bassRoot = w;
+                    key.setText("Key: " + Project.NOTE_NAMES[w]);
+                    seq.triggerBass(0);
+                    bassView.invalidate();
+                    committed(false);
+                    d.dismiss();
+                }).show());
+        r2.addView(key, new LinearLayout.LayoutParams(0, (int) (42 * dp), 1));
+        final Button scale = button(Project.SCALE_NAMES[project.bassScale], 0xFF3A3F4A);
+        scale.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Scale")
+                .setSingleChoiceItems(Project.SCALE_NAMES, project.bassScale, (d, w) -> {
+                    project.bassScale = w;
+                    scale.setText(Project.SCALE_NAMES[w]);
+                    bassView.invalidate();
+                    committed(false);
+                    d.dismiss();
+                }).show());
+        r2.addView(scale, new LinearLayout.LayoutParams(0, (int) (42 * dp), 1.4f));
+        box.addView(r2);
+
+        LinearLayout r3 = row();
+        r3.setPadding(0, (int) (6 * dp), 0, 0);
+        final Button wave = button("Wave: " + Project.WAVES[project.bassWave], 0xFF3A3F4A);
+        wave.setOnClickListener(v -> {
+            project.bassWave = (project.bassWave + 1) % Project.WAVES.length;
+            wave.setText("Wave: " + Project.WAVES[project.bassWave]);
+            seq.triggerBass(0);
+            committed(false);
+        });
+        r3.addView(wave, new LinearLayout.LayoutParams(0, (int) (42 * dp), 1));
+        final Button octDown = button("Oct −", 0xFF3A3F4A);
+        final Button octUp = button("Oct +", 0xFF3A3F4A);
+        octDown.setOnClickListener(v -> {
+            project.bassOct = Math.max(0, project.bassOct - 1);
+            seq.triggerBass(0);
+            bassView.invalidate();
+            committed(false);
+        });
+        octUp.setOnClickListener(v -> {
+            project.bassOct = Math.min(2, project.bassOct + 1);
+            seq.triggerBass(0);
+            bassView.invalidate();
+            committed(false);
+        });
+        r3.addView(octDown, new LinearLayout.LayoutParams(0, (int) (42 * dp), 0.7f));
+        r3.addView(octUp, new LinearLayout.LayoutParams(0, (int) (42 * dp), 0.7f));
+        box.addView(r3);
+
+        String[] names = {"Cutoff", "Resonance", "Filter envelope", "Decay", "Volume"};
+        float[] vals = {project.bassCutoff, project.bassReso, project.bassEnv, project.bassDecay, project.bassVol};
+        for (int i = 0; i < names.length; i++) {
+            final int fi = i;
+            final String nm = names[i];
+            final TextView l = label(box, nm + " " + Math.round(vals[i] * 100) + "%");
+            SeekBar sb = slider(box, 100, Math.round(vals[i] * 100));
+            sb.setOnSeekBarChangeListener(new SimpleSeek() {
+                @Override
+                public void onProgressChanged(SeekBar s, int p, boolean u) {
+                    if (!u) return;
+                    float f = p / 100f;
+                    switch (fi) {
+                        case 0: project.bassCutoff = f; break;
+                        case 1: project.bassReso = f; break;
+                        case 2: project.bassEnv = f; break;
+                        case 3: project.bassDecay = f; break;
+                        default: project.bassVol = f; break;
+                    }
+                    l.setText(nm + " " + p + "%");
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar s) {
+                    if (!playing) seq.triggerBass(0);
+                    committed(false);
+                }
+            });
+        }
+        TextView tip = new TextView(this);
+        tip.setText("Tip: twist Cutoff and Resonance while the beat plays. Accented notes open the filter more; "
+                + "slides glide into the note from the one before.");
+        tip.setTextSize(12);
+        tip.setPadding(0, (int) (10 * dp), 0, (int) (6 * dp));
+        box.addView(tip);
+
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        committed(true);
+        new AlertDialog.Builder(this)
+                .setTitle("Bass sound")
+                .setView(sv)
+                .setPositiveButton("Done", null)
+                .setOnDismissListener(d -> { committed(true); bassView.invalidate(); })
+                .show();
     }
 
     private void refreshPatterns() {
@@ -349,6 +624,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             if (project.songMode && follow && pat != editing) {
                 editing = pat;
                 grid.setPattern(editing);
+                bassView.setPattern(editing);
                 lenBtn.setText(project.length[editing] + " steps");
             }
             if (pat != lastPat || ch != lastChain) {
@@ -400,8 +676,10 @@ public class MainActivity extends Activity implements GridView.Listener {
             seq.startPattern = p;
         }
         grid.setPattern(p);
+        bassView.setPattern(p);
         lenBtn.setText(project.length[editing] + " steps");
         refreshPatterns();
+        if (recOn) refreshViewMode();
         prefs.edit().putInt("editing", editing).apply();
     }
 
@@ -446,6 +724,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         project.length[editing] = Math.max(1, Math.min(Project.STEPS, len));
         lenBtn.setText(project.length[editing] + " steps");
         grid.invalidate();
+        bassView.invalidate();
         committed(false);
     }
 
@@ -471,7 +750,8 @@ public class MainActivity extends Activity implements GridView.Listener {
                 for (int t = 0; t < Project.TRACKS; t++)
                     System.arraycopy(project.steps[editing][t], 0, clip[t], 0, Project.STEPS);
                 clipLen = project.length[editing];
-                Toast.makeText(this, "Copied pattern " + Project.letter(editing), Toast.LENGTH_SHORT).show();
+                clipBass = project.bass[editing].clone();
+                Toast.makeText(this, "Copied pattern " + Project.letter(editing) + " (drums and bass)", Toast.LENGTH_SHORT).show();
                 break;
             case 1:
                 if (clip == null) {
@@ -481,17 +761,21 @@ public class MainActivity extends Activity implements GridView.Listener {
                 for (int t = 0; t < Project.TRACKS; t++)
                     System.arraycopy(clip[t], 0, project.steps[editing][t], 0, Project.STEPS);
                 project.length[editing] = clipLen;
+                if (clipBass != null) System.arraycopy(clipBass, 0, project.bass[editing], 0, Project.STEPS);
                 committed(true);
                 refreshAll();
                 break;
             case 2:
-                project.clearPattern(editing);
+                if (viewMode == 1) project.clearBass(editing);
+                else project.clearPattern(editing);
                 committed(true);
                 refreshAll();
-                Toast.makeText(this, "Cleared " + Project.letter(editing) + " (Undo to restore)", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Cleared " + (viewMode == 1 ? "bass in " : "drums in ") + Project.letter(editing)
+                        + " (Undo to restore)", Toast.LENGTH_SHORT).show();
                 break;
             case 3:
-                Presets.mutate(project, editing, rnd);
+                if (viewMode == 1) Presets.mutateBass(project, editing, rnd);
+                else Presets.mutate(project, editing, rnd);
                 committed(true);
                 refreshAll();
                 break;
@@ -519,6 +803,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                                 }).show();
                     } else if (w == 1) {
                         project.clearPattern(p);
+                        project.clearBass(p);
                         committed(true);
                         refreshAll();
                     } else if (w == 2) {
@@ -854,6 +1139,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         seq.proj = p;
         if (soundChanged) seq.rebuildAll();
         grid.bind(p, seq);
+        bassView.bind(p, seq);
+        padView.bind(p, seq);
         if (!p.songMode && seq.queued >= 0) seq.queued = -1;
         refreshAll();
     }
@@ -864,6 +1151,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         String[] items = {
                 "Starter beats…",
                 "Generate a beat into " + Project.letter(editing) + "…",
+                "Generate a bass line into " + Project.letter(editing) + "…",
+                "Bass sound…",
                 "Beat library…",
                 "Drum kit: " + Project.KITS[project.kit] + "…",
                 "Export as WAV…",
@@ -879,13 +1168,15 @@ public class MainActivity extends Activity implements GridView.Listener {
                     switch (w) {
                         case 0: choosePreset(); break;
                         case 1: chooseGenerate(); break;
-                        case 2: library(); break;
-                        case 3: chooseKit(); break;
-                        case 4: chooseExport(); break;
-                        case 5: shareCode(); break;
-                        case 6: copyText(project.encode()); break;
-                        case 7: importCode(); break;
-                        case 8: newBeat(); break;
+                        case 2: chooseBassGenerate(); break;
+                        case 3: bassDialog(); break;
+                        case 4: library(); break;
+                        case 5: chooseKit(); break;
+                        case 6: chooseExport(); break;
+                        case 7: shareCode(); break;
+                        case 8: copyText(project.encode()); break;
+                        case 9: importCode(); break;
+                        case 10: newBeat(); break;
                         default: help(); break;
                     }
                 }).show();
@@ -895,7 +1186,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         String[] items = new String[Presets.NAMES.length];
         for (int i = 0; i < items.length; i++) items[i] = Presets.NAMES[i] + "  ·  " + Presets.BPM[i] + " BPM";
         new AlertDialog.Builder(this)
-                .setTitle("Starter beat (fills A and B)")
+                .setTitle("Starter beat with bass (fills A and B)")
                 .setItems(items, (d, w) -> {
                     Project p = project.copy();
                     Presets.apply(p, w);
@@ -1187,6 +1478,13 @@ public class MainActivity extends Activity implements GridView.Listener {
                 + "Swing delays every second 16th note.\n"
                 + "• Tap tempo: tap the Tap button on the beat. Long-press − or + to jump 10 BPM.\n"
                 + "• Menu: starter beats, beat generator, library, three synthesised kits, WAV export and shareable beat codes.\n"
+                + "• Bass: switch to the Bass view and tap the piano roll to place notes (one per step, always in key). "
+                + "Tap a note again to remove it, drag to draw. Long-press a note (or use the Accent tool) to accent it; "
+                + "the Slide tool makes a note glide in from the one before. The A/S strip under the roll cycles both. "
+                + "Generate writes a bass line that follows your kick; Sound sets key, scale, wave, filter and octave.\n"
+                + "• Pads: finger-drum the kit. Turn on Rec and every hit is written into the playing pattern, "
+                + "snapped to the nearest 16th note.\n"
+                + "• Copy/Paste take the whole pattern (drums and bass). Clear and Mutate work on whichever view you're in.\n"
                 + "• Everything is saved automatically. Undo covers the last 30 changes.";
         new AlertDialog.Builder(this).setTitle("How to use").setMessage(msg).setPositiveButton("OK", null).show();
     }
@@ -1203,6 +1501,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     @Override
     protected void onPause() {
         super.onPause();
+        if (recOn) toggleRec();
         if (playing) togglePlay();
         engine.close();
         committed(false);

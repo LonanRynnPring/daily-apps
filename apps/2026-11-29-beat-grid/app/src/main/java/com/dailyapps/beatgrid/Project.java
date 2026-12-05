@@ -16,6 +16,49 @@ public class Project {
     };
     public static final String[] KITS = {"Classic", "Punchy", "Lo-Fi"};
 
+    // ---------- bass line ----------
+    public static final int BASS_COLOR = 0xFF00E5FF;
+    public static final int BASS_ROWS = 15;
+    public static final int B_DEG = 31, B_ON = 1 << 5, B_ACC = 1 << 6, B_SLIDE = 1 << 7;
+    public static final String[] NOTE_NAMES = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    public static final String[] SCALE_NAMES = {"Minor", "Major", "Dorian", "Phrygian", "Minor pentatonic",
+            "Major pentatonic", "Blues", "Harmonic minor", "Chromatic"};
+    public static final int[][] SCALES = {
+            {0, 2, 3, 5, 7, 8, 10}, {0, 2, 4, 5, 7, 9, 11}, {0, 2, 3, 5, 7, 9, 10}, {0, 1, 3, 5, 7, 8, 10},
+            {0, 3, 5, 7, 10}, {0, 2, 4, 7, 9}, {0, 3, 5, 6, 7, 10}, {0, 2, 3, 5, 7, 8, 11},
+            {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}};
+    public static final String[] WAVES = {"Saw", "Square"};
+
+    /** Per pattern, per step: degree (bits 0-4) plus B_ON / B_ACC / B_SLIDE flags. */
+    public int[][] bass = new int[PATTERNS][STEPS];
+    public int bassRoot = 9;      // A
+    public int bassScale = 0;     // minor
+    public int bassWave = 0;
+    public int bassOct = 1;       // 0..2
+    public float bassCutoff = 0.35f, bassReso = 0.6f, bassEnv = 0.6f, bassDecay = 0.4f, bassVol = 0.75f;
+    public boolean bassMute = false;
+
+    /** MIDI note for a scale degree of the bass. */
+    public int bassMidi(int degree) {
+        int[] sc = SCALES[Math.max(0, Math.min(SCALES.length - 1, bassScale))];
+        int n = sc.length;
+        int semi = sc[degree % n] + 12 * (degree / n);
+        return 24 + 12 * bassOct + bassRoot + semi;
+    }
+
+    public static String midiName(int m) {
+        return NOTE_NAMES[((m % 12) + 12) % 12] + (m / 12 - 1);
+    }
+
+    public boolean bassEmpty(int p) {
+        for (int s = 0; s < STEPS; s++) if ((bass[p][s] & B_ON) != 0) return false;
+        return true;
+    }
+
+    public void clearBass(int p) {
+        for (int s = 0; s < STEPS; s++) bass[p][s] = 0;
+    }
+
     public byte[][][] steps = new byte[PATTERNS][TRACKS][STEPS];
     public int[] length = new int[PATTERNS];
     public int bpm = 110;
@@ -41,7 +84,7 @@ public class Project {
         for (int t = 0; t < TRACKS; t++)
             for (int s = 0; s < STEPS; s++)
                 if (steps[p][t][s] != 0) return false;
-        return true;
+        return bassEmpty(p);
     }
 
     public boolean audible(int t) {
@@ -71,6 +114,7 @@ public class Project {
 
     public void copyPattern(int from, int to) {
         for (int t = 0; t < TRACKS; t++) System.arraycopy(steps[from][t], 0, steps[to][t], 0, STEPS);
+        System.arraycopy(bass[from], 0, bass[to], 0, STEPS);
         length[to] = length[from];
     }
 
@@ -109,6 +153,19 @@ public class Project {
                 String h = Long.toHexString(v);
                 for (int k = h.length(); k < 8; k++) sb.append('0');
                 sb.append(h);
+            }
+        }
+        // Bass fields come after the 8 patterns, so older decoders simply ignore them.
+        sb.append(";BS").append(bassRoot).append(',').append(bassScale).append(',').append(bassWave).append(',')
+                .append(Math.round(bassCutoff * 100)).append(',').append(Math.round(bassReso * 100)).append(',')
+                .append(Math.round(bassEnv * 100)).append(',').append(Math.round(bassDecay * 100)).append(',')
+                .append(Math.round(bassVol * 100)).append(',').append(bassMute ? 1 : 0).append(',').append(bassOct);
+        sb.append(";BN");
+        for (int p = 0; p < PATTERNS; p++) {
+            for (int s = 0; s < STEPS; s++) {
+                int v = bass[p][s] & 0xFF;
+                if (v < 16) sb.append('0');
+                sb.append(Integer.toHexString(v));
             }
         }
         return sb.toString();
@@ -164,6 +221,35 @@ public class Project {
                     if (hex.length() < (t + 1) * 8) break;
                     long val = Long.parseLong(hex.substring(t * 8, t * 8 + 8), 16);
                     for (int st = 0; st < STEPS; st++) p.steps[pi][t][st] = (byte) ((val >> (2 * st)) & 3);
+                }
+            }
+            for (int i = 11 + PATTERNS; i < f.length; i++) {
+                String e = f[i];
+                if (e.startsWith("BS")) {
+                    String[] b = e.substring(2).split(",");
+                    if (b.length >= 10) {
+                        p.bassRoot = clamp(Integer.parseInt(b[0]), 0, 11);
+                        p.bassScale = clamp(Integer.parseInt(b[1]), 0, SCALES.length - 1);
+                        p.bassWave = clamp(Integer.parseInt(b[2]), 0, WAVES.length - 1);
+                        p.bassCutoff = clamp(Integer.parseInt(b[3]), 0, 100) / 100f;
+                        p.bassReso = clamp(Integer.parseInt(b[4]), 0, 100) / 100f;
+                        p.bassEnv = clamp(Integer.parseInt(b[5]), 0, 100) / 100f;
+                        p.bassDecay = clamp(Integer.parseInt(b[6]), 0, 100) / 100f;
+                        p.bassVol = clamp(Integer.parseInt(b[7]), 0, 100) / 100f;
+                        p.bassMute = "1".equals(b[8]);
+                        p.bassOct = clamp(Integer.parseInt(b[9]), 0, 2);
+                    }
+                } else if (e.startsWith("BN")) {
+                    String hex = e.substring(2);
+                    for (int pi = 0; pi < PATTERNS; pi++) {
+                        for (int st = 0; st < STEPS; st++) {
+                            int o = (pi * STEPS + st) * 2;
+                            if (hex.length() < o + 2) break;
+                            int bv = Integer.parseInt(hex.substring(o, o + 2), 16);
+                            if ((bv & B_DEG) >= BASS_ROWS) bv = (bv & ~B_DEG) | (BASS_ROWS - 1);
+                            p.bass[pi][st] = bv;
+                        }
+                    }
                 }
             }
             return p;

@@ -18,6 +18,7 @@ public class AudioEngine implements Runnable {
     private Thread thread;
     private volatile boolean running = false;
     public volatile float master = 0.9f;
+    public volatile long latencyNs = 60_000_000L;
 
     public AudioEngine(Sequencer seq) {
         this.seq = seq;
@@ -27,6 +28,8 @@ public class AudioEngine implements Runnable {
         if (running) return;
         int minBuf = AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
         int buf = Math.max(minBuf, CHUNK * 2 * 4);
+        // rough output latency estimate, used to line up live pad recording with what you hear
+        latencyNs = (long) ((buf / 2.0) / SR * 1e9) + 25_000_000L;
         try {
             track = new AudioTrack(AudioManager.STREAM_MUSIC, SR, AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, buf, AudioTrack.MODE_STREAM);
