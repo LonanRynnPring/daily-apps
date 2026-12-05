@@ -17,4 +17,10 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (!view.onBack()) super.onBackPressed();
     }
+
+    @Override
+    protected void onDestroy() {
+        view.release();
+        super.onDestroy();
+    }
 }
