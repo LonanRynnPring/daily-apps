@@ -12,6 +12,12 @@
       "app": "2026-11-22-fuse-dactyl",
       "note": "Gold Rush mode now uses a green background gradient instead of the sky blue one (v2.2)",
       "date": "2026-12-05"
+    },
+    "05/12/2026 17:05:25": {
+      "status": "pending",
+      "app": "other",
+      "note": "new app idea: detect whistled pitch and show the note and key being whistled",
+      "date": "2026-12-05"
     }
   }
 }
