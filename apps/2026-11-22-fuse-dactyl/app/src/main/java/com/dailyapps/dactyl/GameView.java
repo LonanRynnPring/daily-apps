@@ -1,6 +1,7 @@
 package com.dailyapps.dactyl;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
@@ -13,9 +14,11 @@ import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.text.InputType;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.EditText;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -28,13 +31,37 @@ import java.util.Random;
 
 /**
  * Dactyl: a 4x3 grid of bombs. Bombs light up at random, tap each one before
- * its fuse burns out. Miss one and everything blows up.
+ * its fuse burns out. Three modes: Classic, Gold Rush and Time Attack.
  */
 public class GameView extends View {
     private static final int COLS = 4, ROWS = 3, N = COLS * ROWS;
-    private static final int PLAY = 0, BOOM = 1, SCORES = 2;
+    private static final int PLAY = 0, BOOM = 1, SCORES = 2, MENU = 3, READY = 4, PAUSED = 5;
+    private static final int CLASSIC = 0, GOLD = 1, TIMED = 2;
+    private static final int NORMAL = 0, GOLDEN = 1, DUD = 2;
     private static final float BOOM_TIME = 1.5f;
+    private static final float TIME_LIMIT = 60f;
+    private static final float MISS_PENALTY = 3f;
     private static final int MAX_SCORES = 10;
+    private static final int MAX_FLOAT = 16;
+
+    private static final String[] MODE_NAMES = {"Classic", "Gold Rush", "Time Attack"};
+    private static final String[] MODE_DESC = {
+            "The original. Miss one fuse and it's over.",
+            "Gold bombs are worth 3. Blue duds fizzle out: don't touch!",
+            "60 seconds. A missed fuse costs 3 seconds."};
+    private static final String[] SCORE_KEYS = {"scores", "scores_gold", "scores_time"};
+
+    private static final class Entry {
+        long time;
+        int score;
+        String name;
+
+        Entry(long t, int s, String n) {
+            time = t;
+            score = s;
+            name = n;
+        }
+    }
 
     private final SharedPreferences prefs;
     private final Random rnd = new Random();
@@ -59,28 +86,52 @@ public class GameView extends View {
     private final RectF btnSound = new RectF();
     private final RectF btnRestart = new RectF();
     private final RectF lcd = new RectF();
-    private Shader bgShader, bodyDark, bodyLit, silver;
+    private final RectF[] modeBtn = {new RectF(), new RectF(), new RectF()};
+    private final RectF nameBtn = new RectF();
+    private final RectF btnResume = new RectF();
+    private final RectF btnQuit = new RectF();
+    private Shader bgShader, bodyDark, bodyLit, bodyGold, bodyDud, silver;
     private float fuseLen;
 
     // Game state
-    private int state = PLAY;
+    private int state = MENU;
+    private int mode = CLASSIC;
     private int score;
+    private int defused;
     private boolean sound;
+    private String name;
     private final boolean[] lit = new boolean[N];
+    private final int[] type = new int[N];
     private final float[] fuse = new float[N];
     private final float[] fuseTotal = new float[N];
     private final float[] popT = new float[N];
+    private final int[] popColor = new int[N];
     private float spawnTimer;
-    private float boomT, scoresT;
+    private float boomT, scoresT, readyT;
+    private int lastCount;
     private int boomIdx;
+    private float timeLeft, elapsed;
     private final float[] bx = new float[N];
     private final float[] by = new float[N];
     private final float[] vx = new float[N];
     private final float[] vy = new float[N];
     private final float[] rot = new float[N];
     private final float[] vr = new float[N];
-    private List<long[]> scores = new ArrayList<long[]>();
-    private long[] newEntry;
+    private List<Entry> scores = new ArrayList<Entry>();
+    private Entry newEntry;
+    private boolean newBest;
+
+    // Per-game stats
+    private float rtSum, rtBest;
+    private int rtN;
+
+    // Floating texts
+    private final float[] ftX = new float[MAX_FLOAT];
+    private final float[] ftY = new float[MAX_FLOAT];
+    private final float[] ftT = new float[MAX_FLOAT];
+    private final String[] ftS = new String[MAX_FLOAT];
+    private final int[] ftC = new int[MAX_FLOAT];
+    private int ftNext;
 
     private float time;
     private long last;
@@ -90,27 +141,44 @@ public class GameView extends View {
         super(context);
         prefs = context.getSharedPreferences("dactyl", Context.MODE_PRIVATE);
         sound = prefs.getBoolean("sound", true);
+        name = prefs.getString("name", "Me");
+        mode = Math.max(0, Math.min(2, prefs.getInt("mode", CLASSIC)));
         Sounds.init();
-        scores = loadScores();
-        restart();
+        scores = loadScores(mode);
+        resetBoard();
+        state = MENU;
     }
 
     // ---------------------------------------------------------------- lifecycle
 
     void onHostPause() {
         paused = true;
+        if (state == PLAY || state == READY) state = PAUSED;
     }
 
     void onHostResume() {
         paused = false;
         last = 0;
-        if (state == PLAY) {
-            for (int i = 0; i < N; i++) {
-                if (lit[i]) fuse[i] += 1.0f;
-            }
-            if (spawnTimer < 1f) spawnTimer = 1f;
-        }
         invalidate();
+    }
+
+    /** @return true if the back press was handled. */
+    boolean onBack() {
+        switch (state) {
+            case PLAY:
+            case READY:
+                state = PAUSED;
+                return true;
+            case PAUSED:
+                resume();
+                return true;
+            case BOOM:
+            case SCORES:
+                toMenu();
+                return true;
+            default:
+                return false;
+        }
     }
 
     // ------------------------------------------------------------------- layout
@@ -133,6 +201,10 @@ public class GameView extends View {
             int row = i / COLS;
             cx[i] = gridLeft + cw * (col + 0.5f);
             cy[i] = gridTop + ch * (row + 0.58f);
+            if (state != BOOM) {
+                bx[i] = cx[i];
+                by[i] = cy[i];
+            }
         }
 
         float hs = W * 0.10f;
@@ -143,15 +215,22 @@ public class GameView extends View {
 
         lcd.set(W - m - W * 0.36f, H * 0.775f, W - m, H * 0.84f);
 
+        float panelH = gridBottom - gridTop;
+        for (int k = 0; k < 3; k++) {
+            float top = gridTop + panelH * (0.17f + k * 0.225f);
+            modeBtn[k].set(m * 1.2f, top, W - m * 1.2f, top + panelH * 0.2f);
+        }
+        nameBtn.set(m * 1.2f, gridTop + panelH * 0.86f, W - m * 1.2f, gridTop + panelH * 0.95f);
+        btnResume.set(W * 0.2f, gridTop + panelH * 0.38f, W * 0.8f, gridTop + panelH * 0.52f);
+        btnQuit.set(W * 0.2f, gridTop + panelH * 0.58f, W * 0.8f, gridTop + panelH * 0.72f);
+
         bgShader = new LinearGradient(0, 0, 0, H,
                 new int[]{0xFF6FC3F0, 0xFF9AD8F7, 0xFFDDF3FF},
                 new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
-        bodyDark = new RadialGradient(-r * 0.35f, -r * 0.4f, r * 1.6f,
-                new int[]{0xFF8E949D, 0xFF2A2D33, 0xFF050506},
-                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-        bodyLit = new RadialGradient(-r * 0.35f, -r * 0.4f, r * 1.6f,
-                new int[]{0xFFFFA89A, 0xFFE02418, 0xFF7A0804},
-                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+        bodyDark = body(0xFF8E949D, 0xFF2A2D33, 0xFF050506);
+        bodyLit = body(0xFFFFA89A, 0xFFE02418, 0xFF7A0804);
+        bodyGold = body(0xFFFFF6C0, 0xFFF0B020, 0xFF7A5200);
+        bodyDud = body(0xFFB8E4FF, 0xFF2A7FC0, 0xFF0A2850);
 
         fusePath.reset();
         fusePath.moveTo(0, -r * 0.95f);
@@ -171,55 +250,148 @@ public class GameView extends View {
                 new float[]{0f, 0.45f, 0.55f, 1f}, Shader.TileMode.CLAMP);
     }
 
+    private Shader body(int a, int b, int c) {
+        return new RadialGradient(-r * 0.35f, -r * 0.4f, r * 1.6f,
+                new int[]{a, b, c}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+    }
+
     // ------------------------------------------------------------------ game
 
-    private void restart() {
-        state = PLAY;
+    private void resetBoard() {
         score = 0;
+        defused = 0;
         spawnTimer = 0.8f;
         boomT = 0;
         scoresT = 0;
+        elapsed = 0;
+        timeLeft = TIME_LIMIT;
         newEntry = null;
+        newBest = false;
+        rtSum = 0;
+        rtN = 0;
+        rtBest = 0;
         for (int i = 0; i < N; i++) {
             lit[i] = false;
+            type[i] = NORMAL;
             fuse[i] = 0;
             popT[i] = 0;
             bx[i] = cx[i];
             by[i] = cy[i];
             rot[i] = 0;
         }
+        for (int k = 0; k < MAX_FLOAT; k++) ftT[k] = 0;
+    }
+
+    private void startGame(int m) {
+        mode = m;
+        prefs.edit().putInt("mode", mode).apply();
+        scores = loadScores(mode);
+        resetBoard();
+        state = READY;
+        readyT = 3f;
+        lastCount = 4;
+    }
+
+    private void resume() {
+        state = READY;
+        readyT = 2f;
+        lastCount = 3;
+    }
+
+    private void toMenu() {
+        resetBoard();
+        state = MENU;
+    }
+
+    private float level() {
+        if (mode == TIMED) return 12f + elapsed * 0.9f;
+        return defused;
     }
 
     private float fuseTime() {
-        return Math.max(0.75f, 2.2f - 0.02f * score);
+        return Math.max(0.75f, 2.2f - 0.02f * level());
     }
 
     private float spawnInterval() {
-        return Math.max(0.32f, 1.0f - 0.01f * score);
+        return Math.max(0.32f, 1.0f - 0.01f * level());
     }
 
     private void spawn() {
         int[] free = new int[N];
         int n = 0;
         for (int i = 0; i < N; i++) {
-            if (!lit[i]) free[n++] = i;
+            if (!lit[i] && popT[i] <= 0f) free[n++] = i;
         }
         if (n == 0) return;
         int i = free[rnd.nextInt(n)];
         lit[i] = true;
-        fuseTotal[i] = fuseTime();
-        fuse[i] = fuseTotal[i];
+        type[i] = NORMAL;
+        float ft = fuseTime();
+        if (mode == GOLD) {
+            float roll = rnd.nextFloat();
+            if (roll < 0.14f) {
+                type[i] = GOLDEN;
+                ft *= 0.7f;
+            } else if (defused >= 5 && roll < 0.30f) {
+                type[i] = DUD;
+            }
+        }
+        fuseTotal[i] = ft;
+        fuse[i] = ft;
+    }
+
+    private void floatText(float x, float y, String s, int color) {
+        int k = ftNext;
+        ftNext = (ftNext + 1) % MAX_FLOAT;
+        ftX[k] = x;
+        ftY[k] = y;
+        ftT[k] = 0.001f;
+        ftS[k] = s;
+        ftC[k] = color;
     }
 
     private void defuse(int i) {
         lit[i] = false;
-        score++;
+        float rt = fuseTotal[i] - fuse[i];
+        rtSum += rt;
+        rtN++;
+        if (rtBest == 0 || rt < rtBest) rtBest = rt;
+        defused++;
+        if (type[i] == GOLDEN) {
+            score += 3;
+            popColor[i] = 0xFFFFD54F;
+            floatText(cx[i], cy[i] - r, "+3", 0xFFFFE082);
+            if (sound) Sounds.play(Sounds.gold);
+        } else {
+            score++;
+            popColor[i] = 0xFFFFFFFF;
+            floatText(cx[i], cy[i] - r, String.format(Locale.US, "%.2fs", rt), 0xFFFFFFFF);
+            if (sound) Sounds.play(Sounds.defuse);
+        }
         popT[i] = 0.001f;
-        if (sound) Sounds.play(Sounds.defuse);
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
     }
 
-    private void explode(int idx) {
+    private void fizzle(int i) {
+        lit[i] = false;
+        popColor[i] = 0xFF90CAF9;
+        popT[i] = 0.001f;
+        floatText(cx[i], cy[i] - r, "fizz", 0xFFBBDEFB);
+        if (sound) Sounds.play(Sounds.fizz);
+    }
+
+    private void missTimed(int i) {
+        lit[i] = false;
+        popColor[i] = 0xFFFF5030;
+        popT[i] = 0.001f;
+        timeLeft -= MISS_PENALTY;
+        floatText(cx[i], cy[i] - r, "−3s", 0xFFFF8A65);
+        if (sound) Sounds.play(Sounds.miss);
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+    }
+
+    /** Ends the game. idx >= 0 explodes that bomb; idx < 0 means time ran out. */
+    private void finishGame(int idx) {
         state = BOOM;
         boomT = 0;
         boomIdx = idx;
@@ -228,6 +400,12 @@ public class GameView extends View {
             bx[i] = cx[i];
             by[i] = cy[i];
             popT[i] = 0;
+            if (idx < 0) {
+                vx[i] = 0;
+                vy[i] = 0;
+                vr[i] = 0;
+                continue;
+            }
             float dx = cx[i] - cx[idx];
             float dy = cy[i] - cy[idx];
             float dist = (float) Math.sqrt(dx * dx + dy * dy);
@@ -243,21 +421,64 @@ public class GameView extends View {
             vr[i] = (rnd.nextFloat() - 0.5f) * 900f;
         }
         recordScore();
-        if (sound) Sounds.play(Sounds.boom);
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        recordStats();
+        if (idx >= 0) {
+            if (sound) Sounds.play(Sounds.boom);
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        } else {
+            if (sound) Sounds.play(Sounds.bell);
+        }
     }
 
     private void update(float dt) {
-        if (state == PLAY) {
+        for (int k = 0; k < MAX_FLOAT; k++) {
+            if (ftT[k] > 0f) {
+                ftT[k] += dt / 0.9f;
+                if (ftT[k] >= 1f) ftT[k] = 0f;
+            }
+        }
+        if (state == READY) {
+            readyT -= dt;
+            int count = (int) Math.ceil(readyT);
+            if (count != lastCount && count > 0) {
+                lastCount = count;
+                if (sound) Sounds.play(Sounds.tick);
+            }
+            if (readyT <= 0f) {
+                state = PLAY;
+                if (sound) Sounds.play(Sounds.go);
+            }
+        } else if (state == PLAY) {
+            elapsed += dt;
+            if (mode == TIMED) {
+                timeLeft -= dt;
+                if (timeLeft <= 0f) {
+                    timeLeft = 0f;
+                    finishGame(-1);
+                    return;
+                }
+            }
             int litCount = 0;
             for (int i = 0; i < N; i++) {
                 if (lit[i]) {
                     fuse[i] -= dt;
                     if (fuse[i] <= 0f) {
-                        explode(i);
-                        return;
+                        if (type[i] == DUD) {
+                            fizzle(i);
+                        } else if (mode == TIMED) {
+                            missTimed(i);
+                            if (timeLeft <= 0f) {
+                                timeLeft = 0f;
+                                finishGame(-1);
+                                return;
+                            }
+                        } else {
+                            finishGame(i);
+                            return;
+                        }
+                    } else {
+                        litCount++;
                     }
-                    litCount++;
                 }
                 if (popT[i] > 0f) {
                     popT[i] += dt / 0.4f;
@@ -265,7 +486,7 @@ public class GameView extends View {
                 }
             }
             spawnTimer -= dt;
-            int maxLit = Math.min(4, 1 + score / 12);
+            int maxLit = Math.min(4, 1 + (int) level() / 12);
             if (litCount == 0 && spawnTimer > 0.25f) spawnTimer = 0.25f;
             if (spawnTimer <= 0f) {
                 if (litCount < maxLit) {
@@ -278,33 +499,37 @@ public class GameView extends View {
         } else if (state == BOOM) {
             boomT += dt;
             float k = W / 1080f;
-            for (int i = 0; i < N; i++) {
-                bx[i] += vx[i] * dt;
-                by[i] += vy[i] * dt;
-                vy[i] += 1800f * k * dt;
-                rot[i] += vr[i] * dt;
+            if (boomIdx >= 0) {
+                for (int i = 0; i < N; i++) {
+                    bx[i] += vx[i] * dt;
+                    by[i] += vy[i] * dt;
+                    vy[i] += 1800f * k * dt;
+                    rot[i] += vr[i] * dt;
+                }
             }
             if (boomT >= BOOM_TIME) {
                 state = SCORES;
                 scoresT = 0;
+                if (newBest && sound) Sounds.play(Sounds.record);
             }
-        } else {
+        } else if (state == SCORES) {
             scoresT += dt;
         }
     }
 
     // ------------------------------------------------------------- high scores
 
-    private List<long[]> loadScores() {
-        List<long[]> list = new ArrayList<long[]>();
-        String s = prefs.getString("scores", "");
+    private List<Entry> loadScores(int m) {
+        List<Entry> list = new ArrayList<Entry>();
+        String s = prefs.getString(SCORE_KEYS[m], "");
         if (s != null && s.length() > 0) {
             String[] parts = s.split("\\|");
             for (String part : parts) {
                 String[] kv = part.split(",");
-                if (kv.length == 2) {
+                if (kv.length >= 2) {
                     try {
-                        list.add(new long[]{Long.parseLong(kv[0]), Long.parseLong(kv[1])});
+                        String n = kv.length >= 3 && kv[2].length() > 0 ? kv[2] : "Me";
+                        list.add(new Entry(Long.parseLong(kv[0]), Integer.parseInt(kv[1]), n));
                     } catch (NumberFormatException ignored) {
                     }
                 }
@@ -314,31 +539,71 @@ public class GameView extends View {
         return list;
     }
 
-    private void sortScores(List<long[]> list) {
-        Collections.sort(list, new Comparator<long[]>() {
+    private void sortScores(List<Entry> list) {
+        Collections.sort(list, new Comparator<Entry>() {
             @Override
-            public int compare(long[] a, long[] b) {
-                if (a[1] != b[1]) return a[1] > b[1] ? -1 : 1;
-                if (a[0] != b[0]) return a[0] > b[0] ? -1 : 1;
+            public int compare(Entry a, Entry b) {
+                if (a.score != b.score) return a.score > b.score ? -1 : 1;
+                if (a.time != b.time) return a.time > b.time ? -1 : 1;
                 return 0;
             }
         });
     }
 
+    private int bestScore(int m) {
+        List<Entry> l = m == mode ? scores : loadScores(m);
+        return l.isEmpty() ? 0 : l.get(0).score;
+    }
+
     private void recordScore() {
         newEntry = null;
+        newBest = false;
         if (score <= 0) return;
-        long[] e = new long[]{System.currentTimeMillis(), score};
+        int prevBest = scores.isEmpty() ? 0 : scores.get(0).score;
+        Entry e = new Entry(System.currentTimeMillis(), score, name);
         scores.add(e);
         sortScores(scores);
         while (scores.size() > MAX_SCORES) scores.remove(scores.size() - 1);
         if (scores.contains(e)) newEntry = e;
+        newBest = score > prevBest;
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < scores.size(); i++) {
+            Entry x = scores.get(i);
             if (i > 0) sb.append('|');
-            sb.append(scores.get(i)[0]).append(',').append(scores.get(i)[1]);
+            sb.append(x.time).append(',').append(x.score).append(',').append(x.name);
         }
-        prefs.edit().putString("scores", sb.toString()).apply();
+        prefs.edit().putString(SCORE_KEYS[mode], sb.toString()).apply();
+    }
+
+    private void recordStats() {
+        SharedPreferences.Editor ed = prefs.edit();
+        ed.putInt("games", prefs.getInt("games", 0) + 1);
+        ed.putInt("defused", prefs.getInt("defused", 0) + defused);
+        int bestMs = prefs.getInt("bestRt", 0);
+        int ms = Math.round(rtBest * 1000);
+        if (rtN > 0 && (bestMs == 0 || ms < bestMs)) ed.putInt("bestRt", ms);
+        ed.apply();
+    }
+
+    private void editName() {
+        final EditText et = new EditText(getContext());
+        et.setText(name);
+        et.setSingleLine(true);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        et.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(getContext())
+                .setTitle("Player name")
+                .setView(et)
+                .setPositiveButton("OK", (d, w) -> {
+                    String s = et.getText().toString().replace('|', ' ').replace(',', ' ').trim();
+                    if (s.isEmpty()) s = "Me";
+                    if (s.length() > 12) s = s.substring(0, 12);
+                    name = s;
+                    prefs.edit().putString("name", name).apply();
+                    invalidate();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     // ------------------------------------------------------------------ input
@@ -354,7 +619,7 @@ public class GameView extends View {
         float y = e.getY(pi);
 
         if (btnBack.contains(x, y)) {
-            if (getContext() instanceof Activity) ((Activity) getContext()).finish();
+            if (!onBack() && getContext() instanceof Activity) ((Activity) getContext()).finish();
             return true;
         }
         if (btnSound.contains(x, y)) {
@@ -364,21 +629,42 @@ public class GameView extends View {
             return true;
         }
         if (btnRestart.contains(x, y)) {
-            restart();
+            if (state != MENU) startGame(mode);
             invalidate();
             return true;
         }
-        if (state == PLAY) {
-            if (x >= gridLeft && x < gridRight && y >= gridTop && y < gridBottom) {
-                int col = (int) ((x - gridLeft) / cw);
-                int row = (int) ((y - gridTop) / ch);
-                if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
-                    int i = row * COLS + col;
-                    if (lit[i]) defuse(i);
+        switch (state) {
+            case MENU:
+                for (int k = 0; k < 3; k++) {
+                    if (modeBtn[k].contains(x, y)) {
+                        startGame(k);
+                        return true;
+                    }
                 }
-            }
-        } else if (state == SCORES && scoresT > 0.5f) {
-            restart();
+                if (nameBtn.contains(x, y)) editName();
+                break;
+            case PAUSED:
+                if (btnResume.contains(x, y)) resume();
+                else if (btnQuit.contains(x, y)) toMenu();
+                break;
+            case PLAY:
+                if (x >= gridLeft && x < gridRight && y >= gridTop && y < gridBottom) {
+                    int col = (int) ((x - gridLeft) / cw);
+                    int row = (int) ((y - gridTop) / ch);
+                    if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
+                        int i = row * COLS + col;
+                        if (lit[i]) {
+                            if (type[i] == DUD) finishGame(i);
+                            else defuse(i);
+                        }
+                    }
+                }
+                break;
+            case SCORES:
+                if (scoresT > 0.5f) startGame(mode);
+                break;
+            default:
+                break;
         }
         return true;
     }
@@ -395,7 +681,7 @@ public class GameView extends View {
         if (W > 0 && !paused) update(dt);
 
         c.save();
-        if (state == BOOM) {
+        if (state == BOOM && boomIdx >= 0) {
             float shake = Math.max(0f, 1f - boomT / 0.5f);
             c.translate((rnd.nextFloat() - 0.5f) * W * 0.04f * shake,
                     (rnd.nextFloat() - 0.5f) * W * 0.04f * shake);
@@ -408,12 +694,18 @@ public class GameView extends View {
 
         drawButtons(c);
         if (state != SCORES) drawBombs(c);
+        if (mode == TIMED && (state == PLAY || state == READY || state == PAUSED || state == BOOM)) drawTimer(c);
+        drawFloats(c);
         drawLcd(c);
         drawTitle(c);
         if (state == SCORES) drawScores(c);
+        else if (state == MENU) drawMenu(c);
+        else if (state == PAUSED) drawPaused(c);
+        else if (state == READY) drawCountdown(c);
+        else if (state == BOOM && boomIdx < 0) drawBanner(c, "TIME UP!", Math.min(1f, boomT / 0.25f));
         c.restore();
 
-        if (state == BOOM && boomT < 0.4f) {
+        if (state == BOOM && boomIdx >= 0 && boomT < 0.4f) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (200 * (1f - boomT / 0.4f)), 255, 255, 255));
             c.drawRect(0, 0, W, H, p);
@@ -423,34 +715,37 @@ public class GameView extends View {
     }
 
     private void drawBombs(Canvas c) {
+        boolean live = state == PLAY || state == READY || state == PAUSED || state == MENU;
         for (int i = 0; i < N; i++) {
-            if (state == PLAY) {
+            if (live) {
                 float pulse = 0.5f + 0.5f * (float) Math.sin(time * 14f + i);
                 float frac = lit[i] ? Math.max(0f, fuse[i] / fuseTotal[i]) : 1f;
                 float scale = lit[i] ? 1f + 0.04f * pulse : 1f;
-                drawBomb(c, cx[i], cy[i], 0f, scale, lit[i], frac, pulse, 255);
+                int alpha = state == MENU ? 150 : 255;
+                drawBomb(c, cx[i], cy[i], 0f, scale, lit[i], type[i], frac, pulse, alpha);
             } else {
                 float a = Math.max(0f, 1f - boomT / BOOM_TIME);
-                float scale = 1f + boomT * 0.4f;
-                drawBomb(c, bx[i], by[i], rot[i], scale, lit[i], 0.2f, 1f, (int) (255 * a));
+                float scale = boomIdx >= 0 ? 1f + boomT * 0.4f : 1f;
+                drawBomb(c, bx[i], by[i], rot[i], scale, lit[i], type[i], 0.2f, 1f, (int) (255 * a));
             }
         }
 
-        if (state == PLAY) {
+        if (state == PLAY || state == READY || state == PAUSED) {
             for (int i = 0; i < N; i++) {
                 if (popT[i] > 0f) {
                     float t = popT[i];
+                    int pc = popColor[i];
                     p.setShader(null);
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(r * 0.14f * (1f - t) + 1f);
-                    p.setColor(Color.argb((int) (230 * (1f - t)), 255, 255, 255));
+                    p.setColor(Color.argb((int) (230 * (1f - t)), Color.red(pc), Color.green(pc), Color.blue(pc)));
                     c.drawCircle(cx[i], cy[i], r * (1f + 0.9f * t), p);
                     p.setStyle(Paint.Style.FILL);
-                    p.setColor(Color.argb((int) (120 * (1f - t)), 255, 255, 255));
+                    p.setColor(Color.argb((int) (120 * (1f - t)), Color.red(pc), Color.green(pc), Color.blue(pc)));
                     c.drawCircle(cx[i], cy[i], r * (0.6f + 0.6f * t), p);
                 }
             }
-        } else if (state == BOOM) {
+        } else if (state == BOOM && boomIdx >= 0) {
             float a = Math.max(0f, 1f - boomT / 0.7f);
             if (a > 0f) {
                 float big = r * (0.6f + boomT * 9f);
@@ -467,7 +762,7 @@ public class GameView extends View {
     }
 
     private void drawBomb(Canvas c, float x, float y, float rotation, float scale,
-                          boolean isLit, float frac, float pulse, int alpha) {
+                          boolean isLit, int kind, float frac, float pulse, int alpha) {
         if (alpha <= 0) return;
         c.save();
         c.translate(x, y);
@@ -476,17 +771,51 @@ public class GameView extends View {
 
         p.setStyle(Paint.Style.FILL);
 
+        int glowR = 255, glowG = 60, glowB = 40;
+        Shader bodyShader = bodyLit;
+        if (kind == GOLDEN) {
+            glowR = 255;
+            glowG = 200;
+            glowB = 40;
+            bodyShader = bodyGold;
+        } else if (kind == DUD) {
+            glowR = 60;
+            glowG = 150;
+            glowB = 255;
+            bodyShader = bodyDud;
+        }
+
         if (isLit) {
             p.setShader(null);
-            p.setColor(Color.argb((int) ((50 + 50 * pulse) * alpha / 255f), 255, 60, 40));
+            p.setColor(Color.argb((int) ((50 + 50 * pulse) * alpha / 255f), glowR, glowG, glowB));
             c.drawCircle(0, 0, r * 1.3f, p);
         }
 
         // Body
-        p.setShader(isLit ? bodyLit : bodyDark);
+        p.setShader(isLit ? bodyShader : bodyDark);
         p.setAlpha(alpha);
         c.drawCircle(0, 0, r, p);
         p.setShader(null);
+
+        // Urgent flash when a real bomb's fuse is nearly gone
+        if (isLit && kind != DUD && frac < 0.3f && state == PLAY) {
+            float f = 0.5f + 0.5f * (float) Math.sin(time * 45f);
+            p.setColor(Color.argb((int) (110 * f * alpha / 255f), 255, 255, 255));
+            c.drawCircle(0, 0, r, p);
+        }
+
+        // Dud marking: a white band with a cross
+        if (isLit && kind == DUD) {
+            tp.setShader(null);
+            tp.setStyle(Paint.Style.STROKE);
+            tp.setStrokeCap(Paint.Cap.ROUND);
+            tp.setStrokeWidth(r * 0.14f);
+            tp.setColor(Color.argb((int) (220 * alpha / 255f), 255, 255, 255));
+            float d = r * 0.32f;
+            c.drawLine(-d, -d, d, d, tp);
+            c.drawLine(-d, d, d, -d, tp);
+            tp.setStrokeCap(Paint.Cap.BUTT);
+        }
 
         // Cap
         p.setColor(0xFF59606A);
@@ -510,15 +839,18 @@ public class GameView extends View {
 
         pm.getPosTan(fuseLen * show, pos, null);
         if (isLit) {
-            float rr = r * (0.2f + 0.08f * (float) Math.sin(time * 40f));
+            float urgency = kind != DUD && frac < 0.3f ? 1.4f : 1f;
+            float rr = r * (0.2f + 0.08f * (float) Math.sin(time * 40f)) * urgency;
+            int sparkOuter = kind == DUD ? Color.argb(alpha, 120, 190, 255) : Color.argb(alpha, 255, 170, 30);
+            int sparkInner = kind == DUD ? Color.argb(alpha, 230, 245, 255) : Color.argb(alpha, 255, 245, 160);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb(alpha, 255, 170, 30));
+            p.setColor(sparkOuter);
             c.drawCircle(pos[0], pos[1], rr, p);
-            p.setColor(Color.argb(alpha, 255, 245, 160));
+            p.setColor(sparkInner);
             c.drawCircle(pos[0], pos[1], rr * 0.55f, p);
             tp.setStyle(Paint.Style.STROKE);
             tp.setStrokeWidth(r * 0.05f);
-            tp.setColor(Color.argb(alpha, 255, 220, 80));
+            tp.setColor(kind == DUD ? Color.argb(alpha, 160, 210, 255) : Color.argb(alpha, 255, 220, 80));
             for (int k = 0; k < 6; k++) {
                 double a = time * 6 + k * Math.PI / 3;
                 float l1 = rr * 1.1f;
@@ -544,6 +876,49 @@ public class GameView extends View {
         c.restore();
     }
 
+    private void drawFloats(Canvas c) {
+        tp.setShader(null);
+        tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tp.setTextAlign(Paint.Align.CENTER);
+        tp.setTextSize(r * 0.42f);
+        for (int k = 0; k < MAX_FLOAT; k++) {
+            if (ftT[k] <= 0f || ftS[k] == null) continue;
+            float t = ftT[k];
+            int a = (int) (255 * (1f - t));
+            float y = ftY[k] - r * 0.9f * t;
+            tp.setStyle(Paint.Style.STROKE);
+            tp.setStrokeWidth(r * 0.08f);
+            tp.setColor(Color.argb((int) (a * 0.6f), 20, 40, 70));
+            c.drawText(ftS[k], ftX[k], y, tp);
+            tp.setStyle(Paint.Style.FILL);
+            int col = ftC[k];
+            tp.setColor(Color.argb(a, Color.red(col), Color.green(col), Color.blue(col)));
+            c.drawText(ftS[k], ftX[k], y, tp);
+        }
+    }
+
+    private void drawTimer(Canvas c) {
+        float y0 = btnBack.bottom + (gridTop - btnBack.bottom) * 0.15f;
+        float hgt = Math.max(8f, (gridTop - btnBack.bottom) * 0.6f);
+        rf.set(gridLeft, y0, gridRight, y0 + hgt);
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x6620507A);
+        c.drawRoundRect(rf, hgt / 2, hgt / 2, p);
+        float frac = Math.max(0f, Math.min(1f, timeLeft / TIME_LIMIT));
+        int col = timeLeft > 10f ? 0xFF43A047 : (((int) (time * 4)) % 2 == 0 ? 0xFFE53935 : 0xFFFF8A65);
+        p.setColor(col);
+        rf.set(gridLeft, y0, gridLeft + (gridRight - gridLeft) * frac, y0 + hgt);
+        if (frac > 0) c.drawRoundRect(rf, hgt / 2, hgt / 2, p);
+        tp.setShader(null);
+        tp.setStyle(Paint.Style.FILL);
+        tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tp.setTextAlign(Paint.Align.CENTER);
+        tp.setTextSize(hgt * 0.8f);
+        tp.setColor(0xFFFFFFFF);
+        c.drawText(String.format(Locale.US, "%.1f s", timeLeft), W / 2f, y0 + hgt * 0.78f, tp);
+    }
+
     private void strokeTwice(Canvas c, Path pa, float s, boolean fill) {
         p.setShader(null);
         p.setStyle(fill ? Paint.Style.FILL_AND_STROKE : Paint.Style.STROKE);
@@ -562,15 +937,22 @@ public class GameView extends View {
     private void drawButtons(Canvas c) {
         float s = W * 0.06f;
 
-        // Back arrow
+        // Back arrow (or pause bars while playing)
         float x = btnBack.centerX();
         float y = btnBack.centerY();
         path.rewind();
-        path.moveTo(x + s * 0.9f, y);
-        path.lineTo(x - s * 0.9f, y);
-        path.moveTo(x - s * 0.2f, y - s * 0.7f);
-        path.lineTo(x - s * 0.9f, y);
-        path.lineTo(x - s * 0.2f, y + s * 0.7f);
+        if (state == PLAY || state == READY) {
+            path.moveTo(x - s * 0.35f, y - s * 0.7f);
+            path.lineTo(x - s * 0.35f, y + s * 0.7f);
+            path.moveTo(x + s * 0.35f, y - s * 0.7f);
+            path.lineTo(x + s * 0.35f, y + s * 0.7f);
+        } else {
+            path.moveTo(x + s * 0.9f, y);
+            path.lineTo(x - s * 0.9f, y);
+            path.moveTo(x - s * 0.2f, y - s * 0.7f);
+            path.lineTo(x - s * 0.9f, y);
+            path.lineTo(x - s * 0.2f, y + s * 0.7f);
+        }
         strokeTwice(c, path, s, false);
 
         // Speaker
@@ -603,6 +985,8 @@ public class GameView extends View {
             strokeTwice(c, path, s, false);
         }
 
+        if (state == MENU) return;
+
         // Restart
         x = btnRestart.centerX();
         y = btnRestart.centerY();
@@ -630,14 +1014,14 @@ public class GameView extends View {
         float m = W * 0.06f;
 
         // Label
-        String label = "BOMBS DEFUSED";
+        String label = mode == GOLD ? "POINTS SCORED" : "BOMBS DEFUSED";
         tp.setShader(null);
         tp.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
         tp.setTextAlign(Paint.Align.LEFT);
         tp.setTextSize(100f);
         tp.setLetterSpacing(0.02f);
         float avail = lcd.left - m - W * 0.03f;
-        float size = 100f * avail / Math.max(1f, tp.measureText(label));
+        float size = 100f * avail / Math.max(1f, tp.measureText("BOMBS DEFUSED"));
         size = Math.min(size, lcd.height() * 0.8f);
         tp.setTextSize(size);
         float ly = lcd.centerY() + size * 0.35f;
@@ -671,6 +1055,17 @@ public class GameView extends View {
         c.drawText("88888", dx, dy, tp);
         tp.setColor(0xFFC8F000);
         c.drawText(String.valueOf(score), dx, dy, tp);
+
+        // Best score for the current mode, small under the LCD
+        if (state != MENU) {
+            tp.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            tp.setTextAlign(Paint.Align.RIGHT);
+            tp.setTextSize(lcd.height() * 0.32f);
+            tp.setColor(0xFF3A5A78);
+            int best = scores.isEmpty() ? 0 : scores.get(0).score;
+            c.drawText(MODE_NAMES[mode].toUpperCase(Locale.US) + "  ·  BEST " + Math.max(best, 0),
+                    lcd.right, lcd.top - lcd.height() * 0.22f, tp);
+        }
     }
 
     private void drawTitle(Canvas c) {
@@ -694,16 +1089,160 @@ public class GameView extends View {
         tp.setStrokeJoin(Paint.Join.MITER);
     }
 
+    private void drawPanel(Canvas c, float a) {
+        float m = W * 0.06f;
+        float panelH = gridBottom - gridTop;
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (150 * a), 10, 50, 100));
+        rf.set(m * 0.6f, gridTop - panelH * 0.02f, W - m * 0.6f, gridBottom + panelH * 0.02f);
+        c.drawRoundRect(rf, 24, 24, p);
+    }
+
+    private void drawButtonBox(Canvas c, RectF b, int fill) {
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(fill);
+        c.drawRoundRect(b, 20, 20, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(3);
+        p.setColor(0x88FFFFFF);
+        c.drawRoundRect(b, 20, 20, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawMenu(Canvas c) {
+        drawPanel(c, 1f);
+        float m = W * 0.06f;
+        float panelH = gridBottom - gridTop;
+        tp.setShader(null);
+        tp.setStyle(Paint.Style.FILL);
+        tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tp.setTextAlign(Paint.Align.CENTER);
+        tp.setTextSize(panelH * 0.065f);
+        tp.setColor(0xFFFFFFFF);
+        c.drawText("Choose a mode", W / 2f, gridTop + panelH * 0.11f, tp);
+
+        int[] fills = {0x55C62828, 0x55F9A825, 0x552E7D32};
+        for (int k = 0; k < 3; k++) {
+            RectF b = modeBtn[k];
+            drawButtonBox(c, b, fills[k]);
+            float pad = b.height() * 0.16f;
+            tp.setTextAlign(Paint.Align.LEFT);
+            tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            tp.setTextSize(b.height() * 0.3f);
+            tp.setColor(0xFFFFFFFF);
+            c.drawText(MODE_NAMES[k], b.left + pad, b.top + b.height() * 0.42f, tp);
+            tp.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            float ds = b.height() * 0.17f;
+            tp.setTextSize(ds);
+            float maxW = b.width() - pad * 2;
+            while (tp.measureText(MODE_DESC[k]) > maxW && ds > 8) {
+                ds -= 1;
+                tp.setTextSize(ds);
+            }
+            tp.setColor(0xDDFFFFFF);
+            c.drawText(MODE_DESC[k], b.left + pad, b.top + b.height() * 0.78f, tp);
+            tp.setTextAlign(Paint.Align.RIGHT);
+            tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            tp.setTextSize(b.height() * 0.2f);
+            tp.setColor(0xFFFFE082);
+            c.drawText("BEST " + bestScore(k), b.right - pad, b.top + b.height() * 0.4f, tp);
+        }
+
+        drawButtonBox(c, nameBtn, 0x33FFFFFF);
+        tp.setTextAlign(Paint.Align.CENTER);
+        tp.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        tp.setTextSize(nameBtn.height() * 0.42f);
+        tp.setColor(0xFFFFFFFF);
+        c.drawText("Player: " + name + "   ✎", nameBtn.centerX(), nameBtn.centerY() + nameBtn.height() * 0.15f, tp);
+
+        int games = prefs.getInt("games", 0);
+        int total = prefs.getInt("defused", 0);
+        int bestRt = prefs.getInt("bestRt", 0);
+        String st = games + " games  ·  " + total + " bombs defused"
+                + (bestRt > 0 ? String.format(Locale.US, "  ·  fastest %.2f s", bestRt / 1000f) : "");
+        tp.setTextSize(panelH * 0.032f);
+        tp.setColor(0xCCFFFFFF);
+        c.drawText(st, W / 2f, gridTop + panelH * 0.83f, tp);
+        tp.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void drawPaused(Canvas c) {
+        drawPanel(c, 1f);
+        float panelH = gridBottom - gridTop;
+        tp.setShader(null);
+        tp.setStyle(Paint.Style.FILL);
+        tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tp.setTextAlign(Paint.Align.CENTER);
+        tp.setTextSize(panelH * 0.09f);
+        tp.setColor(0xFFFFFFFF);
+        c.drawText("Paused", W / 2f, gridTop + panelH * 0.25f, tp);
+        drawButtonBox(c, btnResume, 0x6643A047);
+        drawButtonBox(c, btnQuit, 0x44FFFFFF);
+        tp.setTextSize(btnResume.height() * 0.38f);
+        c.drawText("Resume", btnResume.centerX(), btnResume.centerY() + btnResume.height() * 0.13f, tp);
+        c.drawText("Quit to menu", btnQuit.centerX(), btnQuit.centerY() + btnQuit.height() * 0.13f, tp);
+        tp.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        tp.setTextSize(panelH * 0.035f);
+        tp.setColor(0xCCFFFFFF);
+        c.drawText(MODE_NAMES[mode] + "  ·  score " + score, W / 2f, gridTop + panelH * 0.85f, tp);
+        tp.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void drawCountdown(Canvas c) {
+        int n = Math.max(1, (int) Math.ceil(readyT));
+        float frac = readyT - (float) Math.floor(readyT);
+        if (frac == 0f) frac = 1f;
+        float scale = 0.7f + 0.5f * frac;
+        int a = (int) (255 * Math.min(1f, frac * 1.6f));
+        drawBanner(c, String.valueOf(n), a / 255f * 1f, scale);
+        if (state == READY && readyT > 2f && mode != CLASSIC) {
+            float panelH = gridBottom - gridTop;
+            tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            tp.setTextAlign(Paint.Align.CENTER);
+            tp.setTextSize(panelH * 0.04f);
+            tp.setColor(0xFF1A3A5A);
+            c.drawText(MODE_DESC[mode], W / 2f, gridTop + panelH * 0.04f, tp);
+        }
+    }
+
+    private void drawBanner(Canvas c, String s, float a) {
+        drawBanner(c, s, a, 1f);
+    }
+
+    private void drawBanner(Canvas c, String s, float a, float scale) {
+        float panelH = gridBottom - gridTop;
+        float size = panelH * 0.22f * scale;
+        tp.setShader(null);
+        tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tp.setTextAlign(Paint.Align.CENTER);
+        tp.setTextSize(size);
+        float w = tp.measureText(s);
+        if (w > W * 0.9f) {
+            size *= W * 0.9f / w;
+            tp.setTextSize(size);
+        }
+        float y = (gridTop + gridBottom) / 2f + size * 0.35f;
+        int alpha = (int) (255 * Math.max(0f, Math.min(1f, a)));
+        tp.setStyle(Paint.Style.STROKE);
+        tp.setStrokeWidth(size * 0.1f);
+        tp.setStrokeJoin(Paint.Join.ROUND);
+        tp.setColor(Color.argb(alpha, 74, 10, 8));
+        c.drawText(s, W / 2f, y, tp);
+        tp.setStyle(Paint.Style.FILL);
+        tp.setColor(Color.argb(alpha, 255, 214, 64));
+        c.drawText(s, W / 2f, y, tp);
+        tp.setStrokeJoin(Paint.Join.MITER);
+        tp.setTextAlign(Paint.Align.LEFT);
+    }
+
     private void drawScores(Canvas c) {
         float a = Math.min(1f, scoresT / 0.3f);
         float m = W * 0.06f;
         float panelH = gridBottom - gridTop;
 
-        p.setShader(null);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (110 * a), 10, 50, 100));
-        rf.set(m * 0.6f, gridTop - panelH * 0.02f, W - m * 0.6f, gridBottom + panelH * 0.02f);
-        c.drawRoundRect(rf, 24, 24, p);
+        drawPanel(c, a);
 
         tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         tp.setTextAlign(Paint.Align.LEFT);
@@ -714,17 +1253,25 @@ public class GameView extends View {
         float hs = panelH * 0.07f;
         tp.setTextSize(hs);
         tp.setColor(white);
-        c.drawText("High Scores", m * 1.4f, gridTop + panelH * 0.09f, tp);
+        c.drawText(newBest ? "New record!" : "High Scores", m * 1.4f, gridTop + panelH * 0.09f, tp);
+        tp.setTextAlign(Paint.Align.RIGHT);
+        tp.setTextSize(hs * 0.8f);
+        tp.setColor(Color.argb((int) (255 * a), 255, 224, 130));
+        c.drawText(String.valueOf(score), W - m * 1.4f, gridTop + panelH * 0.09f, tp);
+        tp.setTextAlign(Paint.Align.LEFT);
+        tp.setColor(white);
         tp.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        tp.setTextSize(hs * 0.55f);
-        c.drawText("Classic Mode", m * 1.4f, gridTop + panelH * 0.145f, tp);
+        tp.setTextSize(hs * 0.5f);
+        String sub = MODE_NAMES[mode] + " Mode";
+        if (rtN > 0) sub += String.format(Locale.US, "  ·  avg %.2f s  ·  fastest %.2f s", rtSum / rtN, rtBest);
+        c.drawText(sub, m * 1.4f, gridTop + panelH * 0.145f, tp);
 
         float rowH = panelH * 0.066f;
         float y0 = gridTop + panelH * 0.2f;
         float rs = Math.min(rowH * 0.6f, W * 0.04f);
         tp.setTextSize(rs);
         for (int i = 0; i < scores.size() && i < MAX_SCORES; i++) {
-            long[] e = scores.get(i);
+            Entry e = scores.get(i);
             float ry = y0 + rowH * (i + 1);
             if (e == newEntry) {
                 p.setColor(Color.argb((int) (90 * a), 255, 224, 102));
@@ -732,9 +1279,9 @@ public class GameView extends View {
                 c.drawRoundRect(rf, 10, 10, p);
             }
             tp.setTextAlign(Paint.Align.LEFT);
-            c.drawText(dateFmt.format(new Date(e[0])) + "  Me", m * 1.4f, ry, tp);
+            c.drawText((i + 1) + ".  " + dateFmt.format(new Date(e.time)) + "  " + e.name, m * 1.4f, ry, tp);
             tp.setTextAlign(Paint.Align.RIGHT);
-            c.drawText("Bombs:" + e[1], W - m * 1.4f, ry, tp);
+            c.drawText((mode == GOLD ? "Points:" : "Bombs:") + e.score, W - m * 1.4f, ry, tp);
         }
 
         if (scores.isEmpty()) {
@@ -747,6 +1294,6 @@ public class GameView extends View {
         tp.setTextAlign(Paint.Align.CENTER);
         tp.setTextSize(panelH * 0.045f);
         tp.setColor(Color.argb((int) (255 * a * pulse), 255, 255, 255));
-        c.drawText("Tap to play again", W / 2f, gridBottom - panelH * 0.03f, tp);
+        c.drawText("Tap to play again  ·  ← for menu", W / 2f, gridBottom - panelH * 0.03f, tp);
     }
 }

@@ -23,6 +23,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (!game.onBack()) super.onBackPressed();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         game.onHostPause();
