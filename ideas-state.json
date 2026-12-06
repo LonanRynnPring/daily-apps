@@ -18,6 +18,12 @@
       "app": "other",
       "note": "added to REQUESTS.md for a future daily app (whistle-to-notes transcriber with key detection)",
       "date": "2026-12-05"
+    },
+    "06/12/2026 20:18:59": {
+      "status": "built",
+      "app": "other",
+      "note": "added to REQUESTS.md for a future daily app (escalating vibration hold-the-button chicken game)",
+      "date": "2026-12-06"
     }
   }
 }
