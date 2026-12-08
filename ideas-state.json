@@ -24,6 +24,12 @@
       "app": "other",
       "note": "added to REQUESTS.md for a future daily app (escalating vibration hold-the-button chicken game)",
       "date": "2026-12-06"
+    },
+    "07/12/2026 11:21:38": {
+      "status": "built",
+      "app": "2026-11-25-laser-bounce",
+      "note": "Mirrors can no longer be placed on targets; new double-pass targets (beam must cross twice); holding an empty cell places the opposite-rotation mirror (v2.1)",
+      "date": "2026-12-08"
     }
   }
 }
