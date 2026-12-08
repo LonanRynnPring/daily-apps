@@ -73,9 +73,21 @@ public class GameView extends View {
         @Override
         public void run() {
             if (screen != PLAY || solved || level == null || pressX < 0) return;
-            if (m[pressY][pressX] != Level.EMPTY && !level.fixed[pressY][pressX]) {
+            if (level.wall[pressY][pressX] || level.mine[pressY][pressX] || level.fixed[pressY][pressX]) return;
+            if (m[pressY][pressX] != Level.EMPTY) {
                 longFired = true;
                 setCell(pressX, pressY, Level.EMPTY);
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                invalidate();
+            } else if (!level.target[pressY][pressX]) {
+                // hold an empty cell: place the opposite-rotation mirror straight away
+                longFired = true;
+                if (used >= level.budget) {
+                    say("No mirrors left - hold a mirror to remove it", 1800);
+                    sounds.play(Sounds.DENY);
+                } else {
+                    setCell(pressX, pressY, Level.BACK);
+                }
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 invalidate();
             }
@@ -232,7 +244,10 @@ public class GameView extends View {
         if (newMines && newFixed) say("New: red mines block the beam, gold mirrors are fixed", 5000);
         else if (newMines) say("New: red mines destroy the beam - steer around them", 5000);
         else if (newFixed) say("New: gold mirrors are fixed in place", 5000);
-        else if (mode == CAMPAIGN && level.number == 1) say("Tap a cell to place a mirror, hold to remove", 5000);
+        else if (level.doubleCount > 0 && !prefs.getBoolean("seen_double", false))
+            say("New: a target marked 2 needs the beam through it twice", 5000);
+        else if (mode == CAMPAIGN && level.number == 1) say("Tap to place a mirror (tap again to turn it), hold a mirror to remove", 5000);
+        if (level.doubleCount > 0 && !newMines && !newFixed) prefs.edit().putBoolean("seen_double", true).apply();
         if (newMines || newFixed)
             prefs.edit().putBoolean("seen_mines", prefs.getBoolean("seen_mines", false) || newMines)
                     .putBoolean("seen_fixed", prefs.getBoolean("seen_fixed", false) || newFixed).apply();
@@ -458,6 +473,11 @@ public class GameView extends View {
         int gy = (int) Math.floor((y - bt) / cs);
         if (gx < 0 || gy < 0 || gx >= level.n || gy >= level.n) return;
         if (level.wall[gy][gx] || level.mine[gy][gx]) return;
+        if (level.target[gy][gx]) {
+            say("Mirrors can't go on targets", 1500);
+            sounds.play(Sounds.DENY);
+            return;
+        }
         if (level.fixed[gy][gx]) {
             say("That gold mirror is fixed in place", 1500);
             sounds.play(Sounds.DENY);
@@ -714,14 +734,22 @@ public class GameView extends View {
                 if (level.mine[y][x]) drawMine(cx, cy, now, trace.hitMine && trace.mineX == x && trace.mineY == y);
                 if (level.target[y][x]) {
                     boolean lit = trace.hit[y][x];
+                    boolean dbl = level.need != null && level.need[y][x] >= 2;
+                    boolean half = dbl && !lit && trace.pass != null && trace.pass[y][x] >= 1;
                     float r = cs * (lit ? 0.28f + 0.05f * pulse : 0.26f);
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(3 * u);
-                    p.setColor(lit ? GREEN : CYAN);
+                    p.setColor(lit ? GREEN : (half ? GOLD : CYAN));
                     canvas.drawCircle(cx, cy, cs * 0.34f, p);
+                    if (dbl) {
+                        p.setStrokeWidth(2 * u);
+                        canvas.drawCircle(cx, cy, cs * 0.42f, p);
+                    }
                     p.setStyle(Paint.Style.FILL);
-                    p.setColor(lit ? GREEN : 0xFF1C5A78);
+                    p.setColor(lit ? GREEN : (half ? 0xFF8A6D1E : 0xFF1C5A78));
                     canvas.drawCircle(cx, cy, r * 0.7f, p);
+                    if (dbl) text(lit ? "2/2" : (half ? "1/2" : "x2"), cx, cy + 4 * u, 10 * u,
+                            lit ? 0xFF0B3A24 : 0xFFE6F6FF, Paint.Align.CENTER, true);
                     long ra = ringAt[y][x];
                     if (lit && ra > 0 && now - ra < 600) {
                         float k = (now - ra) / 600f;

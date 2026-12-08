@@ -21,6 +21,9 @@ public class Level {
     public int targetCount;
     public int mineCount;
     public int fixedCount;
+    public int doubleCount;
+    /** How many times the beam must pass through each target (1 or 2). */
+    public int[][] need;
     public boolean[][] wall;
     public boolean[][] target;
     public boolean[][] mine;
@@ -31,6 +34,7 @@ public class Level {
         public List<float[]> pts = new ArrayList<float[]>();
         public boolean[][] hit;
         public boolean[][] lit;
+        public int[][] pass;
         public int hitCount;
         public boolean hitMine;
         public int mineX = -1, mineY = -1;
@@ -45,8 +49,14 @@ public class Level {
     public static Level generate(int number, long seed) {
         for (int attempt = 0; attempt < 400; attempt++) {
             Random r = new Random(seed + attempt * 104729L);
-            Level lv = tryGen(number, r);
+            Level lv = tryGen(number, r, false);
             if (lv != null) {
+                if (number >= 10 && number % 3 != 1) {
+                    Level c = null;
+                    for (int k = 0; k < 60 && c == null; k++)
+                        c = tryGen(number, new Random((seed * 31L + k) ^ 0x1E3779B97F4A7C15L), true);
+                    if (c != null) lv = c;
+                }
                 lv.addHazards(new Random(seed ^ 0x2545F4914F6CDD1DL));
                 return lv;
             }
@@ -77,34 +87,46 @@ public class Level {
         return 7;
     }
 
-    private static Level tryGen(int number, Random r) {
+    private static Level tryGen(int number, Random r, boolean cross) {
         int n = Math.min(9, 5 + number / 10);
         int turns = turnsFor(number);
         boolean[][] vis = new boolean[n][n];
         int[][] mir = new int[n][n];
+        int[][] axis = new int[n][n];
         int er = r.nextInt(n);
         int x = 0, y = er, d = 0;
         List<int[]> path = new ArrayList<int[]>();
         vis[y][x] = true;
+        axis[y][x] = 1;
         path.add(new int[]{x, y});
         int turnsLeft = turns;
         int guard = 0;
         while (guard++ < 50) {
-            int maxLen = 0;
             int cx = x, cy = y;
+            List<Integer> okLens = new ArrayList<Integer>();
+            int steps = 0;
+            int myBit = 1 << (d % 2);
             while (true) {
                 int nx = cx + DX[d], ny = cy + DY[d];
-                if (nx < 0 || ny < 0 || nx >= n || ny >= n || vis[ny][nx]) break;
-                maxLen++;
+                if (nx < 0 || ny < 0 || nx >= n || ny >= n) break;
+                if (vis[ny][nx]) {
+                    // a straight pass over an earlier straight pass at right angles is a crossing
+                    if (!cross || mir[ny][nx] != EMPTY || axis[ny][nx] != (3 - myBit)) break;
+                    steps++;
+                } else {
+                    steps++;
+                    okLens.add(steps);
+                }
                 cx = nx;
                 cy = ny;
             }
-            if (maxLen < 1) return null;
-            int len = 1 + r.nextInt(maxLen);
+            if (okLens.isEmpty()) return null;
+            int len = okLens.get(r.nextInt(okLens.size()));
             for (int i = 0; i < len; i++) {
                 x += DX[d];
                 y += DY[d];
                 vis[y][x] = true;
+                axis[y][x] |= myBit;
                 path.add(new int[]{x, y});
             }
             if (turnsLeft == 0) break;
@@ -143,10 +165,30 @@ public class Level {
         int[] end = path.get(path.size() - 1);
         lv.target[end[1]][end[0]] = true;
         lv.targetCount = 1;
+        lv.need = new int[n][n];
+        for (int yy = 0; yy < n; yy++)
+            for (int xx = 0; xx < n; xx++) lv.need[yy][xx] = 1;
+        int[][] cnt = new int[n][n];
+        for (int[] c : path) cnt[c[1]][c[0]]++;
+        if (cross) {
+            List<int[]> crossCells = new ArrayList<int[]>();
+            for (int yy = 0; yy < n; yy++)
+                for (int xx = 0; xx < n; xx++)
+                    if (cnt[yy][xx] == 2 && mir[yy][xx] == EMPTY) crossCells.add(new int[]{xx, yy});
+            if (crossCells.isEmpty()) return null;
+            int doubles = number >= 40 && crossCells.size() > 1 ? 2 : 1;
+            for (int i = 0; i < doubles; i++) {
+                int[] c = crossCells.remove(r.nextInt(crossCells.size()));
+                lv.target[c[1]][c[0]] = true;
+                lv.need[c[1]][c[0]] = 2;
+                lv.targetCount++;
+                lv.doubleCount++;
+            }
+        }
         List<int[]> cands = new ArrayList<int[]>();
         for (int i = 1; i < path.size() - 1; i++) {
             int[] c = path.get(i);
-            if (mir[c[1]][c[0]] == EMPTY) cands.add(c);
+            if (mir[c[1]][c[0]] == EMPTY && cnt[c[1]][c[0]] == 1) cands.add(c);
         }
         int extra = Math.min(cands.size(), 1 + number / 12);
         if (extra > (number > 60 ? 4 : 3)) extra = number > 60 ? 4 : 3;
@@ -166,6 +208,7 @@ public class Level {
         }
         lv.budget = turns;
         lv.par = parOf(mir, null, n);
+        if (cross && !lv.solvedBy(mir)) return null;
         return lv;
     }
 
@@ -232,6 +275,7 @@ public class Level {
         Trace t = new Trace();
         t.hit = new boolean[n][n];
         t.lit = new boolean[n][n];
+        t.pass = new int[n][n];
         t.pts.add(new float[]{-0.5f, emitRow});
         int x = -1, y = emitRow, d = 0;
         int guard = n * n * 4 + 20;
@@ -254,7 +298,9 @@ public class Level {
                 ended = true;
                 break;
             }
-            if (target[y][x] && !t.hit[y][x]) {
+            t.pass[y][x]++;
+            int need1 = need == null ? 1 : Math.max(1, need[y][x]);
+            if (target[y][x] && !t.hit[y][x] && t.pass[y][x] >= need1) {
                 t.hit[y][x] = true;
                 t.hitCount++;
             }
