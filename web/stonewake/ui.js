@@ -286,6 +286,11 @@ function draw(t, dt) {
   }
   // joystick
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (started && hero.hp < S.maxHp * 0.3) { // red edges when close to crumbling
+    const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.65);
+    v.addColorStop(0, "rgba(220,30,40,0)"); v.addColorStop(1, "rgba(220,30,40," + (0.4 + Math.sin(t * 6) * 0.12) + ")");
+    g.fillStyle = v; g.fillRect(0, 0, W, H);
+  }
   if (stick) {
     g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 3; g.beginPath(); g.arc(stick.x, stick.y, 52, 0, 6.2832); g.stroke();
     ell(stick.x + input.x * 40, stick.y + input.y * 40, 22, 22, "rgba(255,255,255,.55)");
@@ -339,7 +344,7 @@ function hud() {
     $("slots").innerHTML = html;
     const canBuy = Object.keys(WEAPONS).some(id => shopZone(WEAPONS[id].z) && (S.weapons[id] || 0) < MAX_COPIES && S.coins >= buyPrice(id) && dpsGain(id) > 0);
     $("bBag").classList.toggle("alert", betterInBag());
-    $("bShop").classList.toggle("alert", canBuy);
+    $("bShop").classList.toggle("alert", canBuy || (S.temper < TEMPER_MAX && S.coins >= temperPrice() * 2));
   }
   for (const el of $("slots").children) {
     const id = el.dataset.id;
@@ -394,6 +399,7 @@ function showShop(scroll) {
     const lv = S[slot];
     h += '<div class="card"><div class="t"><b>' + name + " · lv " + lv + "</b>Each level blocks 6% more damage</div><button data-armour='" + slot + "'" + (lv >= 5 || S.coins < armourPrice(lv) ? " disabled" : "") + ">" + (lv >= 5 ? "Max" : "◉ " + short(armourPrice(lv))) + "</button></div>";
   }
+  h += '<div class="card"><div class="t"><b>Temper the forge · lv ' + S.temper + "</b>All weapons hit 5% harder per level</div><button data-temper" + (S.temper >= TEMPER_MAX || S.coins < temperPrice() ? " disabled" : "") + ">" + (S.temper >= TEMPER_MAX ? "Max" : "◉ " + short(temperPrice())) + "</button></div>";
   for (let z = 4; z >= 0; z--) {
     if (!shopZone(z)) continue;
     for (const id of Object.keys(WEAPONS)) {
@@ -407,6 +413,7 @@ function showShop(scroll) {
   if (scroll) $("screen").scrollTop = scroll;
   on("[data-close]", close);
   on("[data-armour]", b => { if (buyArmour(b.dataset.armour)) { wake(); tone(700, 0.15, "triangle", 0.1, 1000); } showShop($("screen").scrollTop); });
+  on("[data-temper]", () => { if (buyTemper()) tone(500, 0.2, "triangle", 0.1, 1100); showShop($("screen").scrollTop); });
   on("[data-buy]", b => { if (buyWeapon(b.dataset.buy)) { tone(700, 0.15, "triangle", 0.1, 1000); } showShop($("screen").scrollTop); });
 }
 
@@ -458,6 +465,7 @@ window.addEventListener("keydown", e => {
 window.addEventListener("keyup", e => { if (keys.delete(e.code)) keyInput(); });
 window.addEventListener("blur", () => { keys.clear(); stick = null; input.x = input.y = 0; });
 view.addEventListener("pointerdown", e => {
+  if (ac && ac.state !== "running") ac.resume().catch(() => {});
   if (paused || stick) return;
   stick = { id: e.pointerId, x: e.clientX, y: e.clientY };
   view.setPointerCapture(e.pointerId);

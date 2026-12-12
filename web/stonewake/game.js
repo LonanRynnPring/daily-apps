@@ -123,7 +123,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 function freshSave() {
   return { v: 1, maxHp: 100, regen: 1, stat: { cleave: 0, pierce: 0, crush: 0 }, coins: 0,
-    weapons: { hatchet: 1 }, equip: ["hatchet"], manual: false, helm: 0, shield: 0, bosses: [], won: false, vault: [], ended: false, seenDoor: false,
+    weapons: { hatchet: 1 }, equip: ["hatchet"], manual: false, helm: 0, shield: 0, temper: 0, bosses: [], won: false, vault: [], ended: false, seenDoor: false,
     springs: [0], spring: 0, hp: 0, chestT: null, x: 900, y: 4600, time: 0, deaths: 0, kills: 0 };
 }
 
@@ -191,7 +191,7 @@ function addVisitor() {
 const shards = () => S.bosses.length;
 const slotCount = () => 2 + (shards() >= 1) + (shards() >= 3);
 const weaponDmg = id => WEAPONS[id].base + WEAPONS[id].per * (S.weapons[id] - 1);
-const hitDmg = id => Math.round(weaponDmg(id) * (1 + S.stat[WEAPONS[id].t] / 100));
+const hitDmg = id => Math.round(weaponDmg(id) * (1 + S.stat[WEAPONS[id].t] / 100) * (1 + S.temper * 0.05));
 const armourCut = () => Math.min(0.6, (S.helm + S.shield) * 0.06);
 const effect = (k, t) => k.weak === t ? 1.6 : k.resist === t ? 0.6 : 1;
 function dpsAgainst(k) { return S.equip.reduce((a, id) => a + hitDmg(id) * effect(k, WEAPONS[id].t) / WEAPONS[id].cd, 0); }
@@ -440,6 +440,14 @@ function buyArmour(slot) {
   const p = armourPrice(S[slot]);
   if (S[slot] >= 5 || S.coins < p) return false;
   S.coins -= p; S[slot]++; return true;
+}
+/* Somewhere for spare coins to go: every weapon hits a little harder. */
+const TEMPER_MAX = 30;
+const temperPrice = () => Math.round(150 * Math.pow(1.28, S.temper));
+function buyTemper() {
+  const p = temperPrice();
+  if (S.temper >= TEMPER_MAX || S.coins < p) return false;
+  S.coins -= p; S.temper++; return true;
 }
 function travel(i) {
   if (!S.springs.includes(i)) return false;
