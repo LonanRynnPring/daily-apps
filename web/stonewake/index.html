@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1c2233">
+<title>Stonewake</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Inter:wght@500;700&display=swap">
+<style>
+:root { --ink:#fff; --shadow:#141a2b; --panel:#262f47; --gold:#ffc94a; --font-game:"Lilita One","Trebuchet MS",system-ui,sans-serif; --font-ui:"Inter",system-ui,sans-serif; color-scheme:dark; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { margin:0; height:100%; overflow:hidden; background:#1c2233; touch-action:none; user-select:none; -webkit-user-select:none; font-family:var(--font-ui); color:var(--ink); }
+[hidden] { display:none !important; }
+canvas#view { display:block; width:100%; height:100%; }
+.top { position:fixed; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 0; pointer-events:none; }
+.top > * { pointer-events:auto; }
+.quest { background:rgba(20,26,43,.82); border-radius:14px; padding:8px 12px; font:400 15px var(--font-game); max-width:210px; line-height:1.3; }
+.quest b { color:var(--gold); font-weight:400; }
+.pips { display:flex; gap:4px; margin-top:4px; }
+.pips i { width:12px; height:12px; transform:rotate(45deg); background:#46506e; border:2px solid var(--shadow); }
+.pips i.on { background:#4ff0d8; box-shadow:0 0 6px #4ff0d8; }
+.coins { display:inline-block; margin-top:6px; background:rgba(20,26,43,.82); border-radius:999px; padding:4px 12px; font:400 16px var(--font-game); color:var(--gold); }
+#mini { width:112px; height:112px; border-radius:50%; border:3px solid var(--shadow); background:#333; cursor:pointer; display:block; padding:0; }
+.side { position:fixed; right:8px; top:50%; display:flex; flex-direction:column; gap:10px; }
+.sbtn { width:62px; height:58px; border-radius:14px; border:3px solid var(--shadow); background:linear-gradient(#5a6a94,#37415f); color:#fff; font:400 13px var(--font-game); cursor:pointer; box-shadow:0 3px 0 var(--shadow); padding:2px; }
+.sbtn span { display:block; font-size:22px; line-height:1.1; }
+.sbtn.alert { background:linear-gradient(#ffd96b,#d98a00); }
+.slots { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom,0px) + 8px); display:flex; justify-content:center; gap:5px; pointer-events:none; }
+.slot { width:52px; height:52px; border-radius:12px; border:2px solid rgba(255,255,255,.25); background:rgba(20,26,43,.6); position:relative; display:flex; align-items:center; justify-content:center; font-size:12px; opacity:.95; overflow:hidden; }
+.slot svg { width:40px; height:40px; }
+.slot em { position:absolute; right:3px; bottom:0; font:400 15px var(--font-game); font-style:normal; text-shadow:0 2px 0 #000; }
+.slot .cd { position:absolute; left:0; bottom:0; width:100%; background:rgba(255,255,255,.22); }
+.screen { position:fixed; inset:0; background:rgba(10,14,26,.8); display:flex; justify-content:center; overflow-y:auto; touch-action:pan-y; z-index:10; }
+.col { width:min(440px,100%); margin:auto 0; padding:20px 14px calc(env(safe-area-inset-bottom,0px) + 20px); display:flex; flex-direction:column; gap:10px; }
+h1 { font:400 48px/1 var(--font-game); text-align:center; margin:0; color:#4ff0d8; text-shadow:0 5px 0 var(--shadow); }
+h2 { font:400 26px var(--font-game); margin:0; text-align:center; }
+p { margin:0; line-height:1.45; font-size:14px; text-align:center; }
+.btn { font:400 20px var(--font-game); color:#fff; background:linear-gradient(#4fc3a1,#24806a); border:3px solid var(--shadow); border-radius:14px; padding:11px 14px; box-shadow:0 4px 0 var(--shadow); cursor:pointer; width:100%; }
+.btn.dark { background:linear-gradient(#5a6a94,#37415f); }
+.btn:disabled { filter:saturate(.2) brightness(.7); }
+.card { background:var(--panel); border-radius:14px; border:2px solid var(--shadow); padding:10px; display:flex; gap:10px; align-items:center; font-size:13px; }
+.card svg { width:42px; height:42px; flex:none; }
+.card .t { flex:1; min-width:0; line-height:1.35; }
+.card .t b { font:400 16px var(--font-game); display:block; }
+.card button { font:400 15px var(--font-game); color:#fff; background:#2e8a72; border:2px solid var(--shadow); border-radius:10px; min-width:78px; min-height:42px; cursor:pointer; }
+.card button:disabled { background:#4a5268; color:#aab; }
+.card.eq { border-color:var(--gold); }
+.stats { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.stats div { background:var(--panel); border-radius:10px; padding:6px; text-align:center; font-size:11px; text-transform:uppercase; letter-spacing:.05em; }
+.stats b { display:block; font:400 20px var(--font-game); text-transform:none; }
+#bigmap { width:100%; max-height:62vh; object-fit:contain; border-radius:12px; touch-action:none; }
+a.home { color:#cdd; text-align:center; font-size:13px; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div class="top">
+  <div><div class="quest" id="quest"></div><br><span class="coins" id="coins"></span></div>
+  <canvas id="mini" width="224" height="224" aria-label="Open map" role="button"></canvas>
+</div>
+<div class="side">
+  <button class="sbtn" id="bShop"><span>🛒</span>Shop</button>
+  <button class="sbtn" id="bBag"><span>🎒</span>Bag</button>
+  <button class="sbtn" id="bMenu"><span>⚙️</span>Menu</button>
+</div>
+<div class="slots" id="slots"></div>
+<div class="screen" id="screen" hidden><div class="col" id="panel"></div></div>
+<script src="game.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
