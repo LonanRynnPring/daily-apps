@@ -316,10 +316,11 @@ function hud() {
     for (let i = 0; i < 4; i++) {
       const id = S.equip[i];
       html += id ? '<div class="slot" data-id="' + id + '">' + weaponIcon(id) + "<em>" + S.weapons[id] + '</em><div class="cd"></div></div>'
-        : '<div class="slot">' + (i < slotCount() ? "empty" : "🔒" + [0, 1, 3, 5][i]) + "</div>";
+        : '<div class="slot">' + (i < slotCount() ? "empty" : "🔒" + [0, 0, 1, 3][i]) + "</div>";
     }
     $("slots").innerHTML = html;
-    const canBuy = Object.keys(WEAPONS).some(id => shopZone(WEAPONS[id].z) && WEAPONS[id].z >= zoneAt(hero.y) && (S.weapons[id] || 0) < MAX_COPIES && S.coins >= buyPrice(id));
+    const canBuy = Object.keys(WEAPONS).some(id => shopZone(WEAPONS[id].z) && (S.weapons[id] || 0) < MAX_COPIES && S.coins >= buyPrice(id) && dpsGain(id) > 0);
+    $("bBag").classList.toggle("alert", betterInBag());
     $("bShop").classList.toggle("alert", canBuy);
   }
   for (const el of $("slots").children) {
@@ -380,7 +381,7 @@ function showShop(scroll) {
     for (const id of Object.keys(WEAPONS)) {
       const w = WEAPONS[id]; if (w.z !== z) continue;
       const have = S.weapons[id] || 0, p = buyPrice(id), gain = have ? w.per : w.base;
-      h += '<div class="card">' + weaponIcon(id) + '<div class="t"><b>' + w.n + (have ? " · lv " + have : "") + "</b>" + TYPES[w.t].icon + " " + (have ? "+" + gain + " damage" : gain + " damage, " + w.cd + "s") + "</div>" +
+      h += '<div class="card">' + weaponIcon(id) + '<div class="t"><b>' + w.n + (have ? " · lv " + have : "") + "</b>" + TYPES[w.t].icon + " " + (have ? "+" + gain + " damage" : gain + " damage, " + w.cd + "s") + "<br>" + (dpsGain(id) > 0 ? '<span style="color:#7dff9a">+' + short(dpsGain(id)) + " damage/s for you</span>" : '<span style="color:#aab">no gain while unequipped</span>') + "</div>" +
         '<button data-buy="' + id + '"' + (have >= MAX_COPIES || S.coins < p ? " disabled" : "") + ">" + (have >= MAX_COPIES ? "Max" : "◉ " + short(p)) + "</button></div>";
     }
   }
@@ -409,7 +410,7 @@ function showMap() {
 function showMenu() {
   open("menu", "<h2>Paused</h2><p>Each creature and plant is weak to one damage type (1.6× damage) and tough against another (0.6×). Carry a mix.</p>" +
     '<button class="btn dark" id="snd">Sound: ' + (muted ? "off" : "on") + '</button><button class="btn dark" id="title">Title screen</button>' + closeBtn);
-  $("snd").onclick = () => { muted = !muted; showMenu(); };
+  $("snd").onclick = () => { muted = !muted; try { localStorage.setItem(KEY + "-muted", muted ? "1" : ""); } catch (e) { /* private mode */ } showMenu(); };
   $("title").onclick = () => { writeSave(); showTitle(); };
   on("[data-close]", close);
 }
@@ -420,10 +421,11 @@ function showWin() {
   on("[data-close]", close);
 }
 
-$("bBag").onclick = showBag;
-$("bShop").onclick = () => showShop();
-$("bMenu").onclick = showMenu;
-mini.onclick = showMap;
+for (const [el, fn] of [[$("bBag"), showBag], [$("bShop"), () => showShop()], [$("bMenu"), showMenu], [mini, showMap]]) {
+  // browsers only send "click" for the first finger down, so handle a second finger ourselves
+  el.addEventListener("click", () => { if (!paused) fn(); });
+  el.addEventListener("pointerup", e => { if (!e.isPrimary && !paused) { e.preventDefault(); fn(); } });
+}
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -469,6 +471,7 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+try { muted = !!localStorage.getItem(KEY + "-muted"); } catch (e) { /* private mode */ }
 resize();
 load(null);
 showTitle();

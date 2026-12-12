@@ -133,18 +133,24 @@ function load(data) {
   if (!S.won) nodes.push(makeBoss(FINAL));
   hero = { x: S.x, y: S.y, r: 22, hp: clamp(S.hp || S.maxHp, 1, S.maxHp), face: -Math.PI / 2, swing: {}, moving: false, hurt: 0, lastHurt: 9 };
   if (Array.isArray(S.chestT)) chests.forEach((c, i) => { c.t = S.chestT[i] || 0; });
+  autoEquip(); // saves from before an update may have free slots
   fx = []; events = [];
 }
 
 const shards = () => S.bosses.length;
-const slotCount = () => 1 + (shards() >= 1) + (shards() >= 3) + (shards() >= 5);
+const slotCount = () => 2 + (shards() >= 1) + (shards() >= 3);
 const weaponDmg = id => WEAPONS[id].base + WEAPONS[id].per * (S.weapons[id] - 1);
 const hitDmg = id => Math.round(weaponDmg(id) * (1 + S.stat[WEAPONS[id].t] / 100));
 const armourCut = () => Math.min(0.6, (S.helm + S.shield) * 0.06);
 const effect = (k, t) => k.weak === t ? 1.6 : k.resist === t ? 0.6 : 1;
 function dpsAgainst(k) { return S.equip.reduce((a, id) => a + hitDmg(id) * effect(k, WEAPONS[id].t) / WEAPONS[id].cd, 0); }
-/** Rough check: would the golem fall before the guardian does, trading blows? */
-const outmatched = n => n.hp / dpsAgainst(n.k) > S.maxHp / Math.max(1, Z.dmg[n.k.z] * n.boss.dmg * (1 - armourCut()) / 1.3 - S.regen) || n.hp / dpsAgainst(n.k) > 120;
+/** Would the golem fall before the guardian does? Counts blows plus some of the slams landing. */
+function outmatched(n) {
+  const hit = Z.dmg[n.k.z] * n.boss.dmg * (1 - armourCut());
+  const incoming = Math.max(1, hit / 1.3 + hit * 2.2 / (n.boss.final ? 4 : 6) * 0.5 - S.regen);
+  const need = n.hp / dpsAgainst(n.k);
+  return need > S.maxHp / incoming * 0.85 || need > 90;
+}
 const zoneAt = y => y >= 3600 ? 0 : y >= 2400 ? 1 : y >= 1200 ? 2 : 3;
 const gateOpen = i => shards() >= ZONES[i + 1].need;
 
@@ -297,7 +303,7 @@ function step(dt) {
       const back = dist(n.x, n.y, n.hx, n.hy);
       if (back > 3) { n.x += (n.hx - n.x) / back * 120 * dt; n.y += (n.hy - n.y) / back * 120 * dt; }
       n.wind = 0; n.cd = Math.max(n.cd, 0.8);
-      if (n.boss && d > 420) n.hp = Math.min(n.max, n.hp + n.max * 0.08 * dt);
+      if (n.boss) n.hp = Math.min(n.max, n.hp + n.max * 0.06 * dt); // no chipping away between rests
     }
   }
 
@@ -350,6 +356,21 @@ function buyWeapon(id) {
   const p = buyPrice(id);
   if (S.coins < p || !shopZone(WEAPONS[id].z) || (S.weapons[id] || 0) >= MAX_COPIES) return false;
   S.coins -= p; addWeapon(id); return true;
+}
+/** Change in damage per second if this weapon were bought now. */
+function dpsGain(id) {
+  const weapons = Object.assign({}, S.weapons), equip = S.equip.slice(), before = dpsAgainst({});
+  addWeapon(id);
+  const after = dpsAgainst({});
+  S.weapons = weapons; S.equip = equip;
+  return Math.round(after - before);
+}
+/** A clearly stronger weapon is sitting unused in the bag. */
+function betterInBag() {
+  const rate = id => hitDmg(id) / WEAPONS[id].cd;
+  if (!S.manual || !S.equip.length) return false;
+  const worst = Math.min(...S.equip.map(rate));
+  return Object.keys(S.weapons).some(id => !S.equip.includes(id) && rate(id) > worst * 1.3);
 }
 function buyArmour(slot) {
   const p = armourPrice(S[slot]);
