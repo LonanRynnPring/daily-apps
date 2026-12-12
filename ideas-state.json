@@ -30,6 +30,12 @@
       "app": "2026-11-25-laser-bounce",
       "note": "Mirrors can no longer be placed on targets; new double-pass targets (beam must cross twice); holding an empty cell places the opposite-rotation mirror (v2.1)",
       "date": "2026-12-08"
+    },
+    "11/12/2026 22:28:48": {
+      "status": "built",
+      "app": "other",
+      "note": "added to REQUESTS.md for a future daily app (offline idea inbox, sent by the user through the share sheet; no automatic upload or stored credentials)",
+      "date": "2026-12-12"
     }
   }
 }
