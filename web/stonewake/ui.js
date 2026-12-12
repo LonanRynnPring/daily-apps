@@ -32,6 +32,7 @@ function tone(f, d, type, vol, slide) {
 let lastHitSound = 0;
 function sounds() {
   for (const e of events) {
+    if (e.startsWith("story:")) { stories.push(+e.slice(6)); continue; }
     if (e === "hit" && performance.now() - lastHitSound > 110) { lastHitSound = performance.now(); tone(150 + Math.random() * 60, 0.07, "square", 0.04, 70); }
     else if (e === "kill") tone(520, 0.14, "triangle", 0.09, 900);
     else if (e === "chest") { tone(660, 0.12, "triangle", 0.1); setTimeout(() => tone(990, 0.2, "triangle", 0.1), 90); }
@@ -42,6 +43,21 @@ function sounds() {
     else if (e === "won") { writeSave(); showWin(); }
   }
   events.length = 0;
+  if (stories.length && !paused) showStory();
+}
+const stories = [];
+function showStory() {
+  const i = stories.shift();
+  if (i === 7) S.seenDoor = true;
+  writeSave();
+  open("story", "<h2>" + STORY[i][0] + "</h2><p style='font-size:17px'>" + STORY[i][1] + "</p>" +
+    (i === 7 ? "<p style='color:#4ff0d8'>The Starless Vault is open beyond the summit. New weapons wait at the forge.</p>" : "") + "<button class='btn' data-next>Continue</button>");
+  on("[data-next]", () => stories.length ? showStory() : close());
+}
+function showJournal() {
+  const found = memories();
+  open("journal", "<h2>Memories</h2>" + (found.length ? found.map(i => "<div class='card'><div class='t'><b>" + STORY[i][0] + "</b>" + STORY[i][1] + "</div></div>").join("") : "<p>Nothing yet. Each heartshard gives one back.</p>") + closeBtn);
+  on("[data-close]", close);
 }
 function banner(t) { say(t, hero.x, hero.y - 80, "#fff", true); }
 
@@ -76,13 +92,13 @@ function drawGround(vx0, vy0, vx1, vy1) {
   for (let x = -44; x < WORLD.w + 44; x += 48) {
     const h = 26 + hash(x, 7) * 30;
     if (vy1 > WORLD.h) poly([x - 6, WORLD.h + 90, x + 24, WORLD.h - h * 0.4, x + 54, WORLD.h + 90], hash(x, 3) < 0.5 ? "#4c4a60" : "#3f3e54");
-    if (vy0 < 0) poly([x - 6, 8, x + 24, -h - 20, x + 54, 8], hash(x, 3) < 0.5 ? "#4c4a60" : "#3f3e54");
+    if (vy0 < WORLD.top) poly([x - 6, WORLD.top + 8, x + 24, WORLD.top - h - 20, x + 54, WORLD.top + 8], hash(x, 3) < 0.5 ? "#4c4a60" : "#3f3e54");
   }
   // stepping-stone trail from spring to gates
-  const trail = [[900, 4600], [900, 3600], [900, 3420], [520, 2400], [560, 2220], [1280, 1200], [1240, 1020], [900, 260]];
+  const trail = [[900, 4600], [900, 3600], [900, 3420], [520, 2400], [560, 2220], [1280, 1200], [1240, 1020], [900, 260], [900, 0], [900, -150], [900, -990]];
   g.strokeStyle = "rgba(210,190,150,.35)"; g.lineWidth = 34; g.lineCap = "round"; g.setLineDash([4, 46]);
   g.beginPath(); trail.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.setLineDash([]);
-  [3600, 2400, 1200].forEach((ry, i) => {
+  RIDGES.forEach((ry, i) => {
     if (ry < vy0 - 60 || ry > vy1 + 60) return;
     const open = gateOpen(i), a = GATE_X[i] - GATE_W / 2, b = GATE_X[i] + GATE_W / 2;
     for (let x = 0; x < WORLD.w; x += 44) {
@@ -94,7 +110,7 @@ function drawGround(vx0, vy0, vx1, vy1) {
     for (const px of [a, b]) { g.fillStyle = "#2d2c3f"; g.fillRect(px - 9, ry - 60, 18, 88); ell(px, ry - 62, 11, 11, open ? "#4ff0d8" : "#d8434f"); }
     if (!open) {
       g.fillStyle = "rgba(216,67,79,.45)"; g.fillRect(a, ry - 30, GATE_W, 50);
-      label("🔒 " + ZONES[i + 1].name + ": " + shards() + "/" + ZONES[i + 1].need + " shards", GATE_X[i], ry + 2, 16, "#fff");
+      label(i === 3 ? "🔒 The sealed door" : "🔒 " + ZONES[i + 1].name + ": " + shards() + "/" + ZONES[i + 1].need + " shards", GATE_X[i], ry + 2, 16, "#fff");
     }
   });
 }
@@ -170,7 +186,7 @@ function drawHero(t) {
 }
 
 function weaponShape(c, id, x, y, a, len) {
-  const w = WEAPONS[id], tint = ["#c9ccd4", "#8fe0b0", "#aee6ff", "#ff9a5c"][w.z];
+  const w = WEAPONS[id], tint = ["#c9ccd4", "#8fe0b0", "#aee6ff", "#ff9a5c", "#f4c8ff"][w.z];
   c.save(); c.translate(x, y); c.rotate(a);
   c.fillStyle = "#7a5134"; c.fillRect(-4, -2.5, len, 5);
   c.fillStyle = tint; c.strokeStyle = "#1c2233"; c.lineWidth = 1.5; c.beginPath();
@@ -221,7 +237,7 @@ function drawNode(n, t, vis) {
 
 function draw(t, dt) {
   const tx = clamp(hero.x, W / scale / 2, WORLD.w - W / scale / 2);
-  const ty = clamp(hero.y - 20, H / scale / 2 - 90, WORLD.h - H / scale / 2 + 80); // small margin so the HUD never hides the golem
+  const ty = clamp(hero.y - 20, (S.won ? WORLD.top : 0) + H / scale / 2 - 90, WORLD.h - H / scale / 2 + 80); // small margin so the HUD never hides the golem
   const ease = Math.min(1, dt * 9);
   if (dist(cam.x, cam.y, tx, ty) > 600) { cam.x = tx; cam.y = ty; }
   cam.x += (tx - cam.x) * ease; cam.y += (ty - cam.y) * ease;
@@ -264,7 +280,7 @@ function draw(t, dt) {
   const o = objective();
   if (o && dist(o.x, o.y, hero.x, hero.y) > 330) {
     let gx = o.x, gy = o.y;
-    for (let i = 0; i < 3; i++) { const ry = [3600, 2400, 1200][i]; if (hero.y > ry && o.y < ry) { gx = GATE_X[i]; gy = ry - 60; break; } if (hero.y < ry && o.y > ry) { gx = GATE_X[i]; gy = ry + 60; } }
+    for (let i = 0; i < 4; i++) { const ry = RIDGES[i]; if (hero.y > ry && o.y < ry) { gx = GATE_X[i]; gy = ry - 60; break; } if (hero.y < ry && o.y > ry) { gx = GATE_X[i]; gy = ry + 60; } }
     const a = Math.atan2(gy - hero.y, gx - hero.x), px = hero.x + Math.cos(a) * 74, py = hero.y - 12 + Math.sin(a) * 74;
     g.save(); g.translate(px, py); g.rotate(a); poly([14, 0, -8, -11, -3, 0, -8, 11], "#ffc94a"); g.restore();
   }
@@ -278,17 +294,18 @@ function draw(t, dt) {
 
 /** Shared by the corner minimap (a window around the hero) and the full map. */
 function drawMap(c, ox, oy, s, full) {
-  for (const z of ZONES) { c.fillStyle = z.ground; c.fillRect((0 - ox) * s, (z.y0 - oy) * s, WORLD.w * s, (z.y1 - z.y0) * s + 1); }
-  [3600, 2400, 1200].forEach((ry, i) => {
+  for (const z of ZONES) { if (z.y0 < 0 && !S.won) continue; c.fillStyle = z.ground; c.fillRect((0 - ox) * s, (z.y0 - oy) * s, WORLD.w * s, (z.y1 - z.y0) * s + 1); }
+  RIDGES.forEach((ry, i) => {
+    if (ry === 0 && !S.won) return;
     c.fillStyle = "#2d2c3f"; c.fillRect((0 - ox) * s, (ry - 30 - oy) * s, WORLD.w * s, Math.max(3, 60 * s));
     c.fillStyle = gateOpen(i) ? "#4ff0d8" : "#d8434f"; c.fillRect((GATE_X[i] - GATE_W / 2 - ox) * s, (ry - 30 - oy) * s, GATE_W * s, Math.max(3, 60 * s));
   });
   const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc((x - ox) * s, (y - oy) * s, r, 0, 6.2832); c.fill(); };
-  for (const n of nodes) if (!n.boss && n.t <= 0) dot(n.x, n.y, full ? 2.5 : 3, n.k.enemy ? "#ff6b6b" : "rgba(255,255,255,.75)");
-  for (const ch of chests) if (ch.t <= 0) { c.fillStyle = "#ffc94a"; c.fillRect((ch.x - ox) * s - 4, (ch.y - oy) * s - 3, 8, 7); }
-  SPRINGS.forEach((sp, i) => dot(sp.x, sp.y, full ? 9 : 8, S.springs.includes(i) ? "#2ad1c9" : "#667"));
+  for (const n of nodes) if (!n.boss && n.t <= 0 && (S.won || n.y > 0)) dot(n.x, n.y, full ? 2.5 : 3, n.k.enemy ? "#ff6b6b" : "rgba(255,255,255,.75)");
+  for (const ch of chests) if (ch.t <= 0 && (S.won || ch.y > 0)) { c.fillStyle = "#ffc94a"; c.fillRect((ch.x - ox) * s - 4, (ch.y - oy) * s - 3, 8, 7); }
+  SPRINGS.forEach((sp, i) => (S.won || sp.y > 0) && dot(sp.x, sp.y, full ? 9 : 8, S.springs.includes(i) ? "#2ad1c9" : "#667"));
   c.textAlign = "center"; c.textBaseline = "middle"; c.font = (full ? 22 : 24) + "px sans-serif";
-  for (const n of nodes) if (n.boss) c.fillText(n.boss.final ? "💀" : "👹", (n.x - ox) * s, (n.y - oy) * s);
+  for (const n of nodes) if (n.boss && (S.won || n.y > 0)) c.fillText(n.boss.final ? "💀" : "👹", (n.x - ox) * s, (n.y - oy) * s);
   c.textBaseline = "alphabetic";
   dot(hero.x, hero.y, full ? 8 : 9, "#000"); dot(hero.x, hero.y, full ? 5 : 6, "#ffef7a");
 }
@@ -305,11 +322,12 @@ function drawMini() {
 // ---------------------------------------------------------------- HUD
 let hudKey = "";
 function hud() {
-  const key = shards() + "|" + S.coins + "|" + S.equip.map(id => id + S.weapons[id]).join() + "|" + slotCount() + "|" + S.won;
+  const key = shards() + "|" + S.vault.length + S.ended + "|" + S.coins + "|" + S.equip.map(id => id + S.weapons[id]).join() + "|" + slotCount() + "|" + S.won;
   if (key !== hudKey) {
     hudKey = key;
     const o = objective();
-    $("quest").innerHTML = S.won ? "The mountain is <b>at peace</b>." : (shards() < 7 ? "Gather the <b>heartshards</b><br>Next: " + o.boss.n : "Face the <b>Hollow Colossus</b> at the summit") +
+    $("quest").innerHTML = S.ended ? "The door is <b>shut</b>. Maren is home." : S.won ? "Find <b>Maren</b> in the vault<br>Next: " + o.boss.n :
+      (shards() < 7 ? "Gather the <b>heartshards</b><br>Next: " + o.boss.n : "Face the <b>Hollow Colossus</b> at the summit") +
       '<div class="pips">' + [0, 1, 2, 3, 4, 5, 6].map(i => '<i class="' + (i < shards() ? "on" : "") + '"></i>').join("") + "</div>";
     $("coins").textContent = "◉ " + short(S.coins);
     let html = "";
@@ -337,11 +355,11 @@ const closeBtn = '<button class="btn dark" data-close>Back to the mountain</butt
 
 function showTitle() {
   const save = readSave();
-  open("title", "<h1>Stonewake</h1><p>You are a golem woken without a heart. Smash what grows on the mountain to grow stronger, forge weapons, and take back seven heartshards from their guardians.</p>" +
+  open("title", "<h1>Stonewake</h1><p>You are a golem woken without a heart. Smash what grows on the mountain to grow stronger, forge weapons, and take back seven heartshards from their guardians. Each one returns a memory of who carved you.</p>" +
     "<p><b>Drag anywhere to walk</b> (or WASD / arrows). Attacks happen by themselves when you are close. Stand in a turquoise spring to heal. Step out of red circles.</p>" +
     '<button class="btn" id="go">' + (save ? "Continue (" + (save.bosses || []).length + "/7 shards)" : "Wake up") + "</button>" +
     (save ? '<button class="btn dark" id="new">New game</button>' : "") + '<a class="home" href="../../">← All apps</a>');
-  const begin = data => { load(data); started = true; cam.x = hero.x; cam.y = hero.y; hudKey = ""; close(); if (!S.kills) say("Smash something close by", hero.x, hero.y - 90, "#fff", true); };
+  const begin = data => { stories.length = 0; load(data); started = true; cam.x = hero.x; cam.y = hero.y; hudKey = ""; close(); if (S.won && !S.seenDoor && !S.vault.length) stories.push(7); if (!S.kills) say("Smash something close by", hero.x, hero.y - 90, "#fff", true); };
   $("go").onclick = () => { wake(); begin(save); };
   if (save) $("new").onclick = () => { if (confirm("Start over? Your current golem will be lost.")) { wake(); begin(null); } };
 }
@@ -376,7 +394,7 @@ function showShop(scroll) {
     const lv = S[slot];
     h += '<div class="card"><div class="t"><b>' + name + " · lv " + lv + "</b>Each level blocks 6% more damage</div><button data-armour='" + slot + "'" + (lv >= 5 || S.coins < armourPrice(lv) ? " disabled" : "") + ">" + (lv >= 5 ? "Max" : "◉ " + short(armourPrice(lv))) + "</button></div>";
   }
-  for (let z = 3; z >= 0; z--) {
+  for (let z = 4; z >= 0; z--) {
     if (!shopZone(z)) continue;
     for (const id of Object.keys(WEAPONS)) {
       const w = WEAPONS[id]; if (w.z !== z) continue;
@@ -393,12 +411,13 @@ function showShop(scroll) {
 }
 
 function showMap() {
-  open("map", "<h2>The mountain</h2><p>Tap a lit spring to travel there (not while being hit).</p><canvas id='bigmap' width='540' height='1440'></canvas>" + closeBtn);
+  open("map", "<h2>The mountain</h2><p>Tap a lit spring to travel there (not while being hit).</p><canvas id='bigmap' width='540' height='" + (S.won ? 1800 : 1440) + "'></canvas>" + closeBtn);
   const c = $("bigmap"), s = 540 / WORLD.w;
-  drawMap(c.getContext("2d"), 0, 0, s, true);
+  const oy = S.won ? WORLD.top : 0;
+  drawMap(c.getContext("2d"), 0, oy, s, true);
   c.addEventListener("click", e => {
     const r = c.getBoundingClientRect(), k = Math.min(r.width / c.width, r.height / c.height);
-    const x = (e.clientX - r.left - (r.width - c.width * k) / 2) / k / s, y = (e.clientY - r.top - (r.height - c.height * k) / 2) / k / s;
+    const x = (e.clientX - r.left - (r.width - c.width * k) / 2) / k / s, y = (e.clientY - r.top - (r.height - c.height * k) / 2) / k / s + oy;
     const i = SPRINGS.findIndex((sp, j) => S.springs.includes(j) && dist(x, y, sp.x, sp.y) < 170);
     if (i < 0) return;
     if (hero.lastHurt < 3) { c.previousElementSibling.textContent = "Too busy fighting to travel. Get clear first."; return; }
@@ -409,15 +428,16 @@ function showMap() {
 
 function showMenu() {
   open("menu", "<h2>Paused</h2><p>Each creature and plant is weak to one damage type (1.6× damage) and tough against another (0.6×). Carry a mix.</p>" +
-    '<button class="btn dark" id="snd">Sound: ' + (muted ? "off" : "on") + '</button><button class="btn dark" id="title">Title screen</button>' + closeBtn);
+    '<button class="btn dark" id="journal">Memories (' + memories().length + ')</button><button class="btn dark" id="snd">Sound: ' + (muted ? "off" : "on") + '</button><button class="btn dark" id="title">Title screen</button>' + closeBtn);
   $("snd").onclick = () => { muted = !muted; try { localStorage.setItem(KEY + "-muted", muted ? "1" : ""); } catch (e) { /* private mode */ } showMenu(); };
   $("title").onclick = () => { writeSave(); showTitle(); };
+  $("journal").onclick = showJournal;
   on("[data-close]", close);
 }
 
 function showWin() {
   const m = Math.floor(S.time / 60);
-  open("win", "<h1>Whole again</h1><p>The Hollow Colossus has fallen and your heart beats. You did it in " + m + " minutes with " + S.kills + " smashed and " + S.deaths + " deaths.</p>" + closeBtn);
+  open("win", "<h1>Home</h1><p>" + STORY[10][1] + "</p><p>You did it in " + m + " minutes with " + S.kills + " smashed and " + S.deaths + " deaths.</p>" + closeBtn);
   on("[data-close]", close);
 }
 

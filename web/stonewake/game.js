@@ -2,14 +2,16 @@
 /* Stonewake: an original open-world auto-battler. Simulation first, drawing second. */
 
 const TYPES = { cleave: { name: "Cleave", icon: "🪓", col: "#ff9f43" }, pierce: { name: "Pierce", icon: "🗡️", col: "#6fd6ff" }, crush: { name: "Crush", icon: "🔨", col: "#d59bff" } };
-const WORLD = { w: 1800, h: 4800 };
+const WORLD = { w: 1800, h: 4800, top: -1200 };
+const RIDGES = [3600, 2400, 1200, 0];
 const ZONES = [
   { name: "Birchwood", y0: 3600, y1: 4800, ground: "#8a9a4b", speck: "#a4b25c", need: 0 },
   { name: "Glowmire", y0: 2400, y1: 3600, ground: "#2f5d62", speck: "#3f7a78", need: 1 },
   { name: "Frostfell", y0: 1200, y1: 2400, ground: "#b9cfe0", speck: "#dcebf5", need: 3 },
-  { name: "Cinder Reach", y0: 0, y1: 1200, ground: "#4a3b46", speck: "#6b4c4f", need: 5 }
+  { name: "Cinder Reach", y0: 0, y1: 1200, ground: "#4a3b46", speck: "#6b4c4f", need: 5 },
+  { name: "Starless Vault", y0: -1200, y1: 0, ground: "#1f1c3d", speck: "#8f86d8", need: 7 }
 ];
-const GATE_X = [900, 520, 1280];           // gap centre of the ridge below zones 1, 2 and 3
+const GATE_X = [900, 520, 1280, 900];      // gap centre of the ridge below zones 1 to 4
 const GATE_W = 240;
 
 const WEAPONS = {
@@ -24,15 +26,18 @@ const WEAPONS = {
   glacier: { n: "Glacier Mallet",t: "crush",  z: 2, base: 270, per: 105, cd: 1.5 },
   ember:   { n: "Ember Axe",     t: "cleave", z: 3, base: 800, per: 300, cd: 1.0 },
   cinder:  { n: "Cinder Fang",   t: "pierce", z: 3, base: 590, per: 220, cd: 0.7 },
-  magma:   { n: "Magma Sledge",  t: "crush",  z: 3, base: 1280, per: 480, cd: 1.5 }
+  magma:   { n: "Magma Sledge",  t: "crush",  z: 3, base: 1280, per: 480, cd: 1.5 },
+  comet:   { n: "Comet Edge",    t: "cleave", z: 4, base: 4200, per: 1500, cd: 1.0 },
+  needle:  { n: "Star Needle",   t: "pierce", z: 4, base: 3100, per: 1100, cd: 0.7 },
+  anvil:   { n: "Moonfall Anvil",t: "crush",  z: 4, base: 6700, per: 2400, cd: 1.5 }
 };
 const MAX_COPIES = 10;
-const BUY_PRICE = [30, 160, 800, 3600];
+const BUY_PRICE = [30, 160, 800, 3600, 6000];
 
 // Per-zone scale for node health, stat reward, max-hp reward, regen reward, enemy damage, coins.
 const Z = {
-  hp: [42, 220, 1800, 12000], stat: [1, 2, 4, 6], life: [6, 20, 70, 230],
-  regen: [0.2, 0.4, 1, 2.5], dmg: [8, 32, 230, 1300], coin: [3, 15, 50, 160]
+  hp: [42, 220, 1800, 12000, 230000], stat: [1, 2, 4, 6, 16], life: [6, 20, 70, 230, 900],
+  regen: [0.2, 0.4, 1, 2.5, 8], dmg: [8, 32, 230, 1300, 6000], coin: [3, 15, 50, 160, 500]
 };
 
 /* kind: enemy nodes move and hit back. weak takes 1.6x, resist 0.6x. */
@@ -56,7 +61,12 @@ const KINDS = {
   obsid:   { z: 3, look: "crystal", hp: 1.4, give: "crush",  weak: "crush",  resist: "cleave", col: "#7a4ad0" },
   ashcap:  { z: 3, look: "shroom",  hp: 1.1, give: "life",   weak: "cleave", resist: "crush",  col: "#ff7a45" },
   glow:    { z: 3, look: "bush",    hp: 1.1, give: "regen",  weak: "pierce", resist: "crush",  col: "#c9633a" },
-  imp:     { z: 3, look: "beast",   hp: 1.3, give: "pierce", weak: "pierce", resist: "crush",  col: "#ff5a4a", enemy: true }
+  imp:     { z: 3, look: "beast",   hp: 1.3, give: "pierce", weak: "pierce", resist: "crush",  col: "#ff5a4a", enemy: true },
+  starcap: { z: 4, look: "shroom",  hp: 1,   give: "life",   weak: "cleave", resist: "crush",  col: "#6f7bff" },
+  prism:   { z: 4, look: "crystal", hp: 1.3, give: "crush",  weak: "crush",  resist: "cleave", col: "#ffd9f4" },
+  echo:    { z: 4, look: "bush",    hp: 1.1, give: "regen",  weak: "pierce", resist: "crush",  col: "#4a4fa8" },
+  plinth:  { z: 4, look: "stump",   hp: 1.2, give: "cleave", weak: "cleave", resist: "pierce", col: "#55507a" },
+  moth:    { z: 4, look: "beast",   hp: 1.3, give: "pierce", weak: "pierce", resist: "cleave", col: "#cfc8ff", enemy: true }
 };
 
 const BOSSES = [
@@ -70,11 +80,42 @@ const BOSSES = [
 ];
 const FINAL = { n: "The Hollow Colossus", z: 3, x: 900, y: 220, hp: 99, dmg: 3.8, weak: null, resist: null, col: "#2b2340", final: true };
 
+/* Beyond the door: two keepers, then the thing that came through. */
+const VAULT = [
+  { n: "The Unlit Lantern", z: 4, x: 380,  y: -420, hp: 20, dmg: 1.4, weak: "pierce", resist: "crush",  col: "#6a5fd0", vault: 0 },
+  { n: "The Mason's Shadow",z: 4, x: 1420, y: -640, hp: 30, dmg: 1.5, weak: "crush",  resist: "cleave", col: "#3d3a63", vault: 1 }
+];
+const VISITOR = { n: "The Pale Visitor", z: 4, x: 900, y: -990, hp: 60, dmg: 1.6, weak: null, resist: null, col: "#e8e4ff", vault: 2, final: true };
+
+/* The story, told one memory at a time. Index 0 to 6 follow the shards. */
+const STORY = [
+  ["First memory", "Hands. A chisel. Someone humming. \"Wake gently, little mountain.\" The woman who carved you was called Maren."],
+  ["Second memory", "Maren set a warm stone in your chest, and taught you to carry water across the valley without spilling it."],
+  ["Third memory", "The villagers were afraid of you. Maren told them a mountain that has learned to be gentle is safer than one that has not."],
+  ["Fourth memory", "The year the sun went thin, something pale came down from above the summit. Where it walked, the frost stayed."],
+  ["Fifth memory", "Maren climbed to shut the door it came through. She told you to stay. You followed her."],
+  ["Sixth memory", "The door would not close from outside. Someone had to hold it from within."],
+  ["Last memory", "She broke your heart into seven pieces so that you would sleep, and not follow her through. She said she was sorry."],
+  ["The door", "The Colossus had your shape. It was the first golem Maren carved, left to guard the door, and it guarded too well. Behind it, the sky is open. Maren may still be in there."],
+  ["The Unlit Lantern", "Its light was hers. Scratched inside the glass: \"Day 40. Still holding. I hope it is spring down there.\""],
+  ["The Mason's Shadow", "It moved as she moved, but it was only what the dark remembered of her. From deeper in, a tired voice: \"Little mountain? I told you to sleep.\""],
+  ["Home", "The Visitor breaks like thin ice. This time there are two of you to pull the door shut, and you both stand on the right side of it. Maren is humming."]
+];
+/** Which story entries this save has reached. */
+function memories() {
+  const out = [];
+  for (let i = 0; i < Math.min(7, S.bosses.length); i++) out.push(i);
+  if (S.won) out.push(7);
+  for (const v of S.vault) if (v < 2) out.push(8 + v);
+  if (S.ended) out.push(10);
+  return out;
+}
+
 // ---------------------------------------------------------------- state
 let S;                 // saved progress
 let nodes = [], chests = [], rocks = [], fx = [];
 let hero, input = { x: 0, y: 0 }, events = [];
-const SPRINGS = [{ x: 900, y: 4600, z: 0 }, { x: 900, y: 3420, z: 1 }, { x: 560, y: 2220, z: 2 }, { x: 1240, y: 1020, z: 3 }];
+const SPRINGS = [{ x: 900, y: 4600, z: 0 }, { x: 900, y: 3420, z: 1 }, { x: 560, y: 2220, z: 2 }, { x: 1240, y: 1020, z: 3 }, { x: 900, y: -150, z: 4 }];
 
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
@@ -82,7 +123,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 function freshSave() {
   return { v: 1, maxHp: 100, regen: 1, stat: { cleave: 0, pierce: 0, crush: 0 }, coins: 0,
-    weapons: { hatchet: 1 }, equip: ["hatchet"], manual: false, helm: 0, shield: 0, bosses: [], won: false,
+    weapons: { hatchet: 1 }, equip: ["hatchet"], manual: false, helm: 0, shield: 0, bosses: [], won: false, vault: [], ended: false, seenDoor: false,
     springs: [0], spring: 0, hp: 0, chestT: null, x: 900, y: 4600, time: 0, deaths: 0, kills: 0 };
 }
 
@@ -90,10 +131,10 @@ function buildWorld() {
   const rnd = mulberry(1234);
   nodes = []; chests = []; rocks = [];
   const clear = (x, y) => SPRINGS.every(s => dist(x, y, s.x, s.y) > 190)
-    && [...BOSSES, FINAL].every(b => dist(x, y, b.x, b.y) > 200)
+    && [...BOSSES, FINAL, ...VAULT, VISITOR].every(b => dist(x, y, b.x, b.y) > 200)
     && nodes.every(n => dist(x, y, n.x, n.y) > 105)
     && [3600, 2400, 1200].every(ry => Math.abs(y - ry) > 80);
-  ZONES.forEach((zone, z) => {
+  ZONES.slice(0, 4).forEach((zone, z) => {
     const kinds = Object.keys(KINDS).filter(k => KINDS[k].z === z);
     for (let i = 0; i < 62; i++) {
       let x = 0, y = 0, ok = false;
@@ -111,6 +152,11 @@ function buildWorld() {
     const x = 40 + rnd() * (WORLD.w - 80), y = 60 + rnd() * (WORLD.h - 120);
     if (clear(x, y) && chests.every(c => dist(x, y, c.x, c.y) > 70)) rocks.push({ x, y, r: 14 + rnd() * 16 });
   }
+  // the vault uses its own dice so the mountain below never changes
+  const dice = mulberry(77), kinds = Object.keys(KINDS).filter(k => KINDS[k].z === 4);
+  const place = () => { for (let t = 0; t < 80; t++) { const x = 80 + dice() * (WORLD.w - 160), y = -1140 + dice() * 1060; if (clear(x, y) && chests.every(c => dist(x, y, c.x, c.y) > 70)) return [x, y]; } return null; };
+  for (let i = 0; i < 54; i++) { const p = place(); if (p) nodes.push(makeNode(kinds[i % kinds.length], p[0], p[1])); }
+  for (let i = 0; i < 5; i++) { const p = place(); if (p) chests.push({ x: p[0], y: p[1], z: 4, t: 0 }); }
 }
 
 function makeNode(kind, x, y) {
@@ -131,12 +177,17 @@ function load(data) {
   buildWorld();
   BOSSES.forEach((b, i) => { if (!S.bosses.includes(i)) nodes.push(makeBoss(b)); });
   if (!S.won) nodes.push(makeBoss(FINAL));
+  VAULT.forEach(b => { if (!S.vault.includes(b.vault)) nodes.push(makeBoss(b)); });
+  addVisitor();
   hero = { x: S.x, y: S.y, r: 22, hp: clamp(S.hp || S.maxHp, 1, S.maxHp), face: -Math.PI / 2, swing: {}, moving: false, hurt: 0, lastHurt: 9 };
   if (Array.isArray(S.chestT)) chests.forEach((c, i) => { c.t = S.chestT[i] || 0; });
   autoEquip(); // saves from before an update may have free slots
   fx = []; events = [];
 }
 
+function addVisitor() {
+  if (S.vault.includes(0) && S.vault.includes(1) && !S.ended && !nodes.some(n => n.boss === VISITOR)) nodes.push(makeBoss(VISITOR));
+}
 const shards = () => S.bosses.length;
 const slotCount = () => 2 + (shards() >= 1) + (shards() >= 3);
 const weaponDmg = id => WEAPONS[id].base + WEAPONS[id].per * (S.weapons[id] - 1);
@@ -151,8 +202,9 @@ function outmatched(n) {
   const need = n.hp / dpsAgainst(n.k);
   return need > S.maxHp / incoming * 0.85 || need > 90;
 }
-const zoneAt = y => y >= 3600 ? 0 : y >= 2400 ? 1 : y >= 1200 ? 2 : 3;
-const gateOpen = i => shards() >= ZONES[i + 1].need;
+const zoneAt = y => y >= 3600 ? 0 : y >= 2400 ? 1 : y >= 1200 ? 2 : y >= 0 ? 3 : 4;
+const zoneOpen = z => z === 4 ? S.won : shards() >= ZONES[z].need;
+const gateOpen = i => zoneOpen(i + 1);
 
 function autoEquip() {
   if (S.manual) { // only fill empty slots
@@ -194,7 +246,18 @@ function kill(n) {
   if (n.boss) {
     nodes.splice(nodes.indexOf(n), 1);
     const b = n.boss;
-    if (b.final) { S.won = true; emit("won"); return; }
+    if (b.vault !== undefined) {
+      S.vault.push(b.vault);
+      S.coins += Z.coin[4] * 30;
+      S.maxHp += Z.life[4] * 5; hero.hp = S.maxHp;
+      const prize = chestLoot(4);
+      if (prize) { addWeapon(prize); say("+ " + WEAPONS[prize].n, n.x, n.y - 10, "#ffc94a", true); }
+      if (b.vault === 2) { S.ended = true; emit("won"); return; }
+      addVisitor();
+      emit("story:" + (8 + b.vault));
+      return;
+    }
+    if (b.final) { S.won = true; emit("story:7"); return; }
     S.bosses.push(BOSSES.indexOf(b));
     S.coins += Z.coin[b.z] * 30;
     S.maxHp += Z.life[b.z] * 5; hero.hp = S.maxHp;
@@ -204,6 +267,7 @@ function kill(n) {
     say("Heartshard " + shards() + "/7!", n.x, n.y - 40, "#4ff0d8", true);
     if (id) say("+ " + WEAPONS[id].n, n.x, n.y - 10, "#ffc94a", true);
     emit("shard");
+    emit("story:" + (shards() - 1));
     return;
   }
   const k = n.k;
@@ -233,7 +297,7 @@ function die() {
 }
 
 function collide(o, r) {
-  o.x = clamp(o.x, r, WORLD.w - r); o.y = clamp(o.y, r, WORLD.h - r);
+  o.x = clamp(o.x, r, WORLD.w - r); o.y = clamp(o.y, WORLD.top + r, WORLD.h - r);
   for (const c of rocks) {
     const dx = o.x - c.x, dy = o.y - c.y, d = Math.hypot(dx, dy), min = r + c.r;
     if (d < min && d > 0.01) { o.x = c.x + dx / d * min; o.y = c.y + dy / d * min; }
@@ -242,7 +306,7 @@ function collide(o, r) {
 
 /** Ridges between zones: solid except at the gate, which needs shards. */
 function ridge(o, oldY, r) {
-  [3600, 2400, 1200].forEach((ry, i) => {
+  RIDGES.forEach((ry, i) => {
     const through = Math.abs(o.x - GATE_X[i]) < GATE_W / 2 - r && gateOpen(i);
     if (!through && Math.abs(o.y - ry) < 30 + r) o.y = oldY >= ry ? ry + 30 + r : ry - 30 - r;
   });
@@ -351,7 +415,7 @@ function step(dt) {
 // ---------------------------------------------------------------- shop
 const buyPrice = id => Math.round(BUY_PRICE[WEAPONS[id].z] * (1 + 0.55 * (S.weapons[id] || 0)));
 const armourPrice = lvl => Math.round(60 * Math.pow(2.6, lvl));
-const shopZone = z => shards() >= ZONES[z].need;
+const shopZone = z => zoneOpen(z);
 function buyWeapon(id) {
   const p = buyPrice(id);
   if (S.coins < p || !shopZone(WEAPONS[id].z) || (S.weapons[id] || 0) >= MAX_COPIES) return false;
@@ -385,7 +449,8 @@ function travel(i) {
 }
 function objective() {
   let best = null;
-  for (const n of nodes) if (n.boss && !n.boss.final) { const z = n.boss.z; if (!best || z < best.boss.z) best = n; }
+  for (const n of nodes) if (n.boss && !n.boss.final) { const z = n.boss.z; if (z < 4 && (!best || z < best.boss.z)) best = n; }
   if (best) return best;
-  return nodes.find(n => n.boss && n.boss.final) || null;
+  const at = b => nodes.find(n => n.boss === b);
+  return at(FINAL) || at(VAULT[0]) || at(VAULT[1]) || at(VISITOR) || null;
 }
