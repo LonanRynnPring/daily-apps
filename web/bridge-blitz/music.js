@@ -46,12 +46,6 @@ window.BBMusic = (() => {
   };
 
   // Tunes: [step in the bar, semitones above the key at E4, length in steps]
-  const HOOK = [
-    [[0, 12, 2], [3, 10, 2], [6, 12, 3], [10, 7, 4]],
-    [[2, 10, 2], [4, 12, 2], [7, 15, 3], [12, 14, 4]],
-    [[0, 12, 2], [3, 10, 2], [6, 12, 3], [10, 17, 4]],
-    [[0, 15, 2], [2, 14, 2], [4, 12, 2], [6, 9, 6]],
-  ];
   const CHORUS = [                                      // over Cmaj9, B7, Em9, A13
     [[0, 19, 6], [6, 17, 2], [8, 15, 4], [12, 12, 4]],
     [[0, 14, 3], [4, 11, 3], [8, 14, 2], [10, 17, 6]],
@@ -64,19 +58,17 @@ window.BBMusic = (() => {
     [[0, 7, 6], [8, 10, 2], [10, 15, 6]],
     [[0, 14, 4], [6, 12, 2], [8, 9, 8]],
   ];
-  const STABS = [[[14, 2]], [[0, 2], [3, 3]], [[14, 2]], [[6, 1], [8, 1], [10, 4]]];   // brass punctuation
-
   // Sections are four or eight bars. Lists repeat to fill the section.
   const vamp = ["Em9", "Em9", "Em9", "A13"], turn = ["Cmaj9", "B7", "Em9", "A13"];
   const SONGS = {
     level: [
       { bars: 8, chords: vamp, bass: ["main", "answer", "main", "climb"], drums: "groove", guitar: true },
-      { bars: 8, chords: vamp, bass: ["main", "answer", "main", "bounce"], drums: "push", guitar: true, keys: true, brass: HOOK },
+      { bars: 8, chords: vamp, bass: ["main", "answer", "main", "bounce"], drums: "push", guitar: true, keys: true },
       { bars: 8, chords: turn, bass: ["drive", "drive", "main", "climb"], drums: "chorus", guitar: true, keys: true, lead: CHORUS, crash: true },
       { bars: 4, chords: ["Em9"], bass: ["solo", "solo2", "solo", "end"], drums: "break", perc: true, last: "stop" },
-      { bars: 8, chords: vamp, bass: ["bounce", "answer", "bounce", "climb"], drums: "push", guitar: true, keys: true, perc: true, brass: STABS },
-      { bars: 8, chords: turn, bass: ["drive", "walk", "main", "end"], drums: "chorus", guitar: true, keys: true, perc: true, lead: CHORUS, brass: STABS, crash: true },
-      { bars: 4, chords: ["Am9", "Am9", "Bm7", "B7"], bass: ["walk", "walk", "walk", "end"], drums: "groove", keys: true, perc: true, brass: STABS, crash: true },
+      { bars: 8, chords: vamp, bass: ["bounce", "answer", "bounce", "climb"], drums: "push", guitar: true, keys: true, perc: true },
+      { bars: 8, chords: turn, bass: ["drive", "walk", "main", "end"], drums: "chorus", guitar: true, keys: true, perc: true, lead: CHORUS, crash: true },
+      { bars: 4, chords: ["Am9", "Am9", "Bm7", "B7"], bass: ["walk", "walk", "walk", "end"], drums: "groove", keys: true, perc: true, crash: true },
     ],
     menu: [
       { bars: 8, chords: vamp, bass: ["lazy", "lazy2"], drums: "soft", keys: true },
@@ -95,7 +87,7 @@ window.BBMusic = (() => {
         bars.push({
           sec, i, chord: CHORDS[pick(sec.chords)], bass: bassLines[pick(sec.bass)],
           drums: DRUMS[i === sec.bars - 1 ? sec.last || (name === "level" ? "fill" : sec.drums) : sec.drums],
-          brass: sec.brass && pick(sec.brass), lead: sec.lead && pick(sec.lead),
+          lead: sec.lead && pick(sec.lead),
         });
       }
     }
@@ -153,7 +145,7 @@ window.BBMusic = (() => {
       perc: channel(2, -0.5, 0.2), crash: channel(1.5, -0.3, 0.3),
       bass: channel(0.42, 0, 0), sub: channel(0.17, 0, 0),
       keys: channel(2.6, 0.55, 0.3), guitar: channel(2.8, -0.65, 0.12),
-      brass: channel(2.6, -0.2, 0.3), lead: channel(2.2, 0.2, 0.25, 0.28),
+      lead: channel(2.2, 0.2, 0.25, 0.28),
     };
     // soft clipping adds harmonics, so the bass still comes through on phone speakers
     const drive = ac.createWaveShaper();
@@ -273,18 +265,6 @@ window.BBMusic = (() => {
         bp.connect(env(t, 0.5 * v, 0.11, ch.guitar));
         midis.forEach((n, i) => osc("sawtooth", hz(n), t + i * 0.005, 0.11, bp));
       },
-      // three horns in harmony, swelling into the note
-      brass(t, midis, len) {
-        const lp = filter("lowpass", 600, 1.5);
-        lp.frequency.setValueAtTime(600, t);
-        lp.frequency.linearRampToValueAtTime(4200, t + 0.06);
-        lp.frequency.setTargetAtTime(1900, t + 0.06, 0.15);
-        lp.connect(held(t, 0.085, len, ch.brass, 0.025, 0.09));
-        const voices = [];
-        for (const n of midis) voices.push(osc("sawtooth", hz(n), t, len + 0.15, lp, -8), osc("sawtooth", hz(n), t, len + 0.15, lp, 8));
-        for (const o of voices) { const f = o.frequency.value; o.frequency.setValueAtTime(f * 0.965, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.05); }
-        if (len > 0.5) vibrato(t, len, voices, 14, 0.25);
-      },
       // singing synth lead, gliding from the note before
       lead(t, midi, from, len) {
         const lp = filter("lowpass", 2400, 5);
@@ -341,14 +321,6 @@ window.BBMusic = (() => {
       else if (!quiet && s % 2 === 0 && s % 8 !== 4) b.chop(t, upper, true, touch());
     }
 
-    if (bar.brass) {
-      for (const [at, a, b2] of bar.brass) {
-        if (at !== s) continue;
-        // the hook is [step, note, length]; stabs are [step, length] on the chord itself
-        if (b2 === undefined) b.brass(t, chord.keys.slice(1).map((n) => 64 + key + n), STEP * a);
-        else b.brass(t, [64 + key + a - 12, 64 + key + a - 5, 64 + key + a], STEP * b2 * 0.9);
-      }
-    }
     if (bar.lead) {
       for (const [at, n, len] of bar.lead) {
         if (at !== s) continue;
