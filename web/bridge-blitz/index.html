@@ -85,11 +85,29 @@ canvas { display: block; width: 100%; height: 100%; }
 .antes i { width: 26px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.2); }
 .antes i.done { background: var(--green); }
 .antes i.now { background: var(--gold); }
+.ico { width: 1.35em; height: 1.35em; vertical-align: -0.32em; flex: none; }
+.pcard .pi { display: flex; justify-content: center; align-items: center; width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffffff, #b9c9ee); border: 3px solid var(--shadow); box-shadow: inset 0 -4px 0 rgba(27,42,74,.18); }
+.pcard .pi .ico { width: 36px; height: 36px; }
+.pcard .pi .squad { width: 50px; height: 50px; border-radius: 50%; }
+.pcard { box-shadow: 0 4px 0 var(--shadow), inset 0 2px 0 rgba(255,255,255,.22); }
+.btn { position: relative; box-shadow: 0 5px 0 var(--shadow), inset 0 3px 0 rgba(255,255,255,.35), inset 0 -4px 0 rgba(0,0,0,.16); }
+.box { border: 2px solid rgba(255,255,255,.14); box-shadow: inset 0 2px 0 rgba(255,255,255,.08); }
+.mod { border-color: #ff6b6b; }
+.perkbar span { border: 2px solid var(--shadow); font-size: 14px; }
+.logo { margin: 0; text-align: center; font: 400 58px/.92 var(--font-game); letter-spacing: .02em; }
+.logo span { display: block; position: relative; z-index: 0; color: #ffd83d; }
+.logo span::before { content: attr(data-t); position: absolute; left: 0; right: 0; top: 5px; z-index: -1; -webkit-text-stroke: 11px var(--shadow); color: var(--shadow); }
+.logo span::after { content: attr(data-t); position: absolute; inset: 0; background: linear-gradient(#fff6b8 18%, #ffd23a 50%, #ff8a1f 82%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.logo em { display: inline-block; margin-top: 10px; font: 400 17px var(--font-game); font-style: normal; letter-spacing: .3em; color: #fff; background: #c2283c; border: 3px solid var(--shadow); border-radius: 8px; padding: 2px 8px 2px 14px; }
+#hero { width: 100%; height: auto; margin: -6px 0 -4px; }
+.screen { background: linear-gradient(rgba(16,22,58,.82), rgba(10,18,36,.72)); }
+.vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, rgba(10,10,40,0) 55%, rgba(10,10,40,.34) 100%); }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Bridge Blitz game. Drag left and right to steer your squad."></canvas>
+<div class="vignette"></div>
 
 <div class="hud" id="hud">
   <div class="left"><a class="home" id="homeLink" href="../../">← Apps</a><span class="lvl" id="lvl"></span></div>
@@ -103,7 +121,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 <div class="hint" id="hint" hidden><span class="hand">👆</span>Drag to steer</div>
 <div class="screen" id="screen" hidden></div>
 
-<script src="art.js?v=2"></script>
+<script src="art.js?v=3"></script>
+<script src="scene.js?v=3"></script>
+<script src="icons.js?v=3"></script>
 <script>
 (() => {
   "use strict";
@@ -335,6 +355,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     G.squadX = 0; G.targetX = 0;
     G.enemies = []; G.gates = []; G.obstacles = []; G.cages = []; G.arrows = []; G.rockets = []; G.fx = [];
     G.boss = null; G.bullets = []; G.pops = []; G.dead = [];
+    BBScene.reset();
     G.fireClock = 0; G.rocketClock = 0; G.medicClock = 0; G.earned = 0; G.kills = 0; G.lt = 0; G.bossKillClock = 0; G.clearing = false;
   }
 
@@ -355,6 +376,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     spawnUpTo(G.far);
     G.mode = "play";
     hideScreen();
+    BBScene.banner(run.lvl === 2 ? "BOSS FIGHT" : run.lvl === 1 ? "ASSAULT" : "PATROL", (run.ante > ANTES ? "Endless ante " : "Ante ") + run.ante + (G.L.mods.length ? " · " + G.L.mods.map((m) => MODS[m].name).join(" + ") : ""), run.lvl === 2 ? "#c2283c" : run.lvl === 1 ? "#d97b12" : "#2b7be0");
     $("hint").hidden = !(run.ante === 1 && run.lvl === 0);
     if (!$("hint").hidden) setTimeout(() => { $("hint").hidden = true; }, 3500);
     refreshHud();
@@ -431,6 +453,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     n = Math.min(n, MAX_SQUAD - G.count);
     if (n <= 0) { pop("MAX", G.squadX, 0.5, "#7fd3ff"); return; }
     G.count += n;
+    BBScene.sparkle(G.squadX, 0.2, "#9fe8ff");
     sfx("gain");
     pop("+" + n, G.squadX, 0.5, "#7fd3ff");
   }
@@ -439,6 +462,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     G.kills++;
     G.dead.push({ x: e.x, z: e.z, t: 0, dir: rnd() < 0.5 ? -1 : 1, kind: "enemy", look: e.look });
     addGold(e.gold || (e.archer ? 3 : 1), e.x, e.z);
+    BBScene.helmet(e.x, e.z, HELMET[e.look] || HELMET.enemy);
+    BBScene.coins(e.x, e.z);
     sfx("hit");
     if (e.type === "bomber" && e.z < 6 && e.z > -1) {
       G.fx.push({ x: e.x, z: Math.max(e.z, 0.5), t: 0, r: 1.6 });
@@ -494,11 +519,13 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   // ================================================================ update
   function update(dt) {
     G.time += dt;
+    for (const e of G.enemies) if (e.hitT > 0) e.hitT -= dt;
     for (const p of G.pops) p.t += dt;
     G.pops = G.pops.filter((p) => p.t < 0.9);
     for (const d of G.dead) d.t += dt;
     G.dead = G.dead.filter((d) => d.t < 0.7);
     for (const f of G.fx) f.t += dt;
+    if (G.mode !== "play" && G.mode !== "paused") BBScene.update(dt, 0);
     G.fx = G.fx.filter((f) => f.t < 0.4);
     G.shake = Math.max(0, G.shake - dt * 3);
     if (G.mode !== "play") return;
@@ -515,8 +542,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     for (const a of G.arrows) a.z -= move;
     if (G.boss) G.boss.z -= move;
     spawnUpTo(G.far);
+    BBScene.update(dt, move);
 
     const r = squadRadius();
+    if (move > 0 && Math.random() < dt * 16 && G.count > 0) BBScene.dust(G.squadX + (Math.random() - 0.5) * r * 1.6, -r * 0.6 + Math.random() * r);
     const hw = G.hw;
     G.targetX = Math.max(-hw + r, Math.min(hw - r, G.targetX));
     G.squadX += (G.targetX - G.squadX) * Math.min(1, dt * 14);
@@ -569,6 +598,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
             const inZone = Math.abs(G.squadX - b.slam.x) < b.slam.w + r * 0.4;
             G.shake = 0.9; sfx("boom"); vibrate(60);
             G.fx.push({ x: b.slam.x, z: 0.5, t: 0, r: b.slam.w, slam: true });
+            BBScene.scorchAt(b.slam.x, 0.8, b.slam.w * 1.6);
             if (inZone) {
               const loss = Math.max(2, Math.round(G.count * 0.3));
               pop("-" + loss, G.squadX, 0.5, "#ff6b6b");
@@ -607,6 +637,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
           life: BULLET_RANGE / BULLET_SPEED, pierce: P("pierce"), last: null });
       }
       sfx("shot");
+      if (Math.random() < 0.35) BBScene.muzzle(G.squadX + slot.x + 0.17, 0.3 + slot.z);
     }
     if (G.count <= 0) G.fireClock = 0;
 
@@ -649,6 +680,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       for (const o of G.obstacles) {
         if (o.hp > 0 && z0 <= o.z + 0.3 && b.z >= o.z - 0.3 && Math.abs(b.x - o.x) < o.w) {
           hitBig(o, b.dmg); b.life = -1;
+          BBScene.sparks(b.x, 0.8, o.z - 0.1, "#ffd94a");
           if (o.hp <= 0) { addGold(8 + G.L.d * 2, o.x, o.z); sfx("boom"); G.shake = 0.5; }
           break;
         }
@@ -666,13 +698,15 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
         const bo = G.boss, wid = bo.elite ? 1 : 1.3;
         if (z0 <= bo.z + 0.6 && b.z >= bo.z - 0.6 && Math.abs(b.x - bo.x) < wid) {
           hitBig(bo, b.dmg); b.life = -1;
+          BBScene.sparks(b.x, 1.3, bo.z - 0.2, "#fff0b0");
           if (bo.hp <= 0) bossDown();
           continue;
         }
       }
       for (const e of G.enemies) {
         if (e.hp > 0 && e !== b.last && z0 <= e.z + 0.25 && b.z >= e.z - 0.25 && Math.abs(b.x - e.x) < 0.38) {
-          e.hp -= b.dmg;
+          e.hp -= b.dmg; e.hitT = 0.08;
+          BBScene.sparks(b.x, 0.6, e.z - 0.1, "#ffffff");
           if (e.hp <= 0) killEnemy(e);
           if (b.pierce > 0) { b.pierce--; b.last = e; b.dmg *= 0.8; }
           else b.life = -1;
@@ -717,6 +751,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
         o.hp = 0;
         G.shake = 0.7;
         sfx("boom");
+        BBScene.scorchAt(o.x, 0.6, 1.4);
         pop("-" + loss, G.squadX, 0.5, "#ff6b6b");
         loseSoldiers(loss);
       }
@@ -766,6 +801,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function explode(x, z) {
     const dmg = 7 * damage();
     G.fx.push({ x, z, t: 0, r: 1.6 });
+    BBScene.scorchAt(x, z, 1.6);
     sfx("boom");
     for (const e of G.enemies) {
       if (e.hp > 0 && Math.hypot(e.x - x, e.z - z) < 1.6) { e.hp -= dmg; if (e.hp <= 0) killEnemy(e); }
@@ -787,6 +823,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   function loseSoldiers(n) {
     const before = G.count;
+    if (n > 0 && before > 0) { BBScene.hurtFlash(); BBScene.helmet(G.squadX, 0.2, "#2f8cff"); }
     G.count = Math.max(0, G.count - n);
     for (let k = 0; k < Math.min(before - G.count, 8); k++) {
       const s = formation(G.count + k);
@@ -814,6 +851,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const b = G.boss;
     G.dead.push({ x: b.x, z: b.z, t: 0, dir: 1, kind: "boss", elite: b.elite });
     addGold((b.elite ? 15 : 30) + G.L.d * (b.elite ? 3 : 6), b.x, b.z);
+    BBScene.confetti();
+    for (let k = 0; k < 4; k++) { G.fx.push({ x: b.x + (Math.random() - 0.5) * 2, z: b.z + (Math.random() - 0.5), t: -k * 0.09, r: 1.4 }); BBScene.coins(b.x, b.z); }
+    BBScene.scorchAt(b.x, b.z, 2.2);
     G.shake = 1;
     sfx("boom");
     G.boss = null;
@@ -840,6 +880,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (run.endless) save.stats.bestEndless = Math.max(save.stats.bestEndless, run.ante + (wasBoss ? 1 : 0));
     save.stats.bestAnte = Math.max(save.stats.bestAnte, Math.min(ANTES, run.ante));
     sfx("win");
+    BBScene.confetti();
     vibrate([40, 60, 40]);
     if (wasBoss && run.ante === ANTES && !run.won) {
       run.won = true;
@@ -968,6 +1009,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   }
 
   // ================================================================ rendering
+  const HELMET = { enemy: "#e8413c", runner: "#ff8a1f", archer: "#9b51c9", brute: "#7a3f6e", bomber: "#3c4252", splitter: "#28bd7a" };
+  const FLAGS = { rookies: "#2f8cff", gunners: "#1aa89a", engineers: "#e8a400", medics: "#e8413c", demo: "#9a46d8" };
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d");
   let W = 0, H = 0, DPR = 1, F = 1, HY = 0, CX = 0, barY = 54;
@@ -1007,7 +1050,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     env.hw = HW;
     const theme = BBArt.theme(save.run ? save.run.ante : 1);
     BBArt.backdrop(env, theme, W, H, HY, G.time, G.travelled);
+    BBScene.sky(env, theme, W, HY, G.time);
+    BBScene.boats(env, G.time, G.travelled);
     BBArt.bridge(env, theme, G.travelled);
+    BBScene.drawScorch(env);
 
     // boss slam warning
     if (G.boss && G.boss.slam) {
@@ -1024,16 +1070,34 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
     const items = [];
     for (let z = -(G.travelled % 3); z < drawFar; z += 3) items.push({ z: z + 0.01, scenery: true, draw: () => BBArt.railing(env, z) });
-    for (let z = 36 - (G.travelled % 36); z < drawFar; z += 36) items.push({ z, scenery: true, draw: () => BBArt.tower(env, z) });
+    for (let z = 36 - (G.travelled % 36); z < drawFar; z += 36) items.push({ z, scenery: true, draw: () => BBArt.tower(env, z, !!theme.stars) });
+    if (G.L) {
+      const fz = G.L.length - G.travelled + 3;
+      if (fz > 3 && fz < drawFar) items.push({ z: fz, scenery: true, draw: () => BBScene.finish(env, fz, G.L.type, G.time) });
+    }
     for (const g of G.gates) items.push({ z: g.z, draw: () => drawGate(g) });
     for (const o of G.obstacles) items.push({ z: o.z, draw: () => drawObstacle(o) });
     for (const c of G.cages) items.push({ z: c.z, draw: () => drawCage(c) });
-    for (const e of G.enemies) items.push({ z: e.z, draw: () => { drawPerson(e.x, e.z, e.scale || 1, e.look || (e.archer ? "archer" : "enemy"), e.phase, e.run); drawEnemyExtras(e); } });
+    for (const e of G.enemies) items.push({ z: e.z, draw: () => {
+      const look = e.look || (e.archer ? "archer" : "enemy");
+      drawPerson(e.x, e.z, e.scale || 1, look, e.phase, e.run);
+      if (e.hitT > 0.045) {
+        const b = proj(e.x, 0, e.z);
+        if (b) { ctx.globalAlpha = 0.55; BBArt.blit(ctx, look, b.x, b.y, b.s * (e.scale || 1), -1, true); ctx.globalAlpha = 1; }
+      }
+      drawEnemyExtras(e);
+    } });
     if (G.boss) items.push({ z: G.boss.z, draw: () => drawBoss(G.boss) });
     const shown = Math.min(G.count, 60);
     for (let i = 0; i < shown; i++) {
       const s = formation(i);
-      items.push({ z: s.z, draw: () => drawPerson(G.squadX + s.x, s.z, 1, "soldier", G.time * 9 + i, G.mode === "play") });
+      const squad = (save.run && save.run.squad) || "rookies";
+      const look = squad === "rookies" ? (i % 11 === 5 ? "radio" : "soldier") : (i % 4 === 3 ? "soldier" : squad);
+      items.push({ z: s.z, draw: () => drawPerson(G.squadX + s.x, s.z, 1, look, G.time * 9 + i, G.mode === "play") });
+    }
+    if (G.count >= 5) {
+      const fz = squadRadius() * 0.55;
+      items.push({ z: fz, draw: () => BBScene.flag(env, G.squadX - squadRadius() - 0.2, fz, FLAGS[(save.run && save.run.squad) || "rookies"], G.time) });
     }
     for (const d of G.dead) items.push({ z: d.z, draw: () => drawDead(d) });
     for (const bl of G.bullets) items.push({ z: bl.z, draw: () => drawBullet(bl) });
@@ -1055,11 +1119,21 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       }
     }
 
+    BBScene.drawParts(env);
     if (G.mode !== "between" && G.count > 0 && G.L) {
       const p = proj(G.squadX, 1.6 + squadRadius() * 0.5, 0);
       if (p) {
-        label(String(G.count), p.x, p.y - 10, 22, "#fff", "#1b2a4a");
-        if (G.shields > 0) label("🔰" + G.shields, p.x, p.y - 34, 14, "#cfe8ff", "#1b2a4a");
+        const text = String(G.count), w = 26 + text.length * 13;
+        ctx.fillStyle = "#1b2440"; roundRect(p.x - w / 2 - 3, p.y - 27, w + 6, 34, 17); ctx.fill();
+        ctx.fillStyle = "#2f8cff"; roundRect(p.x - w / 2, p.y - 24, w, 28, 14); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.28)"; roundRect(p.x - w / 2 + 5, p.y - 22, w - 10, 9, 4); ctx.fill();
+        label(text, p.x, p.y - 9, 22, "#fff", "#1b2a4a");
+        if (G.shields > 0) {
+          const y = p.y - 46;
+          ctx.fillStyle = "#5ab4ff"; ctx.strokeStyle = "#1b2440"; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(p.x - 20, y - 9); ctx.lineTo(p.x - 11, y - 12); ctx.lineTo(p.x - 2, y - 9); ctx.quadraticCurveTo(p.x - 2, y + 5, p.x - 11, y + 10); ctx.quadraticCurveTo(p.x - 20, y + 5, p.x - 20, y - 9); ctx.fill(); ctx.stroke();
+          label(String(G.shields), p.x + 10, y, 16, "#cfe8ff", "#1b2a4a");
+        }
       }
     }
     for (const pp of G.pops) {
@@ -1069,7 +1143,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       label(pp.text, p.x, p.y, Math.max(14, Math.min(34, p.s * 0.55)), pp.color, "#1b2a4a");
       ctx.globalAlpha = 1;
     }
+    BBScene.weather(env, theme, W, H, G.time);
     ctx.restore();
+    BBScene.overlay(env, W, H, label);
 
     if (G.L && (G.mode === "play" || G.mode === "paused")) {
       const w = Math.min(220, W * 0.5), x = (W - w) / 2, y = barY;
@@ -1196,8 +1272,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (!p) return;
     const look = b.elite ? "elite" : "boss", scale = b.elite ? 2 : 2.5;
     drawPerson(b.x, b.z, scale, look, b.phase, true);
-    if (b.flash > 0) {
-      ctx.globalAlpha = 0.45;
+    if (b.flash > 0 && G.time % 0.22 < 0.06) {
+      ctx.globalAlpha = 0.35;
       BBArt.blit(ctx, look, p.x, p.y, p.s * scale, -1, true);
       ctx.globalAlpha = 1;
     }
@@ -1268,8 +1344,37 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const bar = $("perkbar");
     if (inRun && (G.mode === "play" || G.mode === "paused")) {
       bar.innerHTML = Object.keys(run.perks).filter((id) => run.perks[id] > 0)
-        .map((id) => `<span>${PERKS[id].icon}${run.perks[id] > 1 ? "×" + run.perks[id] : ""}</span>`).join("");
+        .map((id) => `<span>${BBIcons.svg(id)}${run.perks[id] > 1 ? "×" + run.perks[id] : ""}</span>`).join("");
     } else bar.innerHTML = "";
+  }
+
+  // squad pictures are painted from the in-game sprites
+  const portraits = {};
+  function portrait(id) {
+    if (!portraits[id]) {
+      const cv = document.createElement("canvas"); cv.width = 150; cv.height = 150;
+      const g = cv.getContext("2d"), look = id === "rookies" ? "soldier" : id;
+      BBArt.blit(g, look, 72, 172, 150, -1, false);
+      portraits[id] = cv.toDataURL();
+    }
+    return `<img class="squad" alt="" src="${portraits[id]}">`;
+  }
+  // the title picture: the squad facing down the boss
+  function paintHero() {
+    const cv = scr.querySelector("#hero");
+    if (!cv) return;
+    const g = cv.getContext("2d");
+    const glow = g.createRadialGradient(360, 150, 10, 360, 150, 260);
+    glow.addColorStop(0, "rgba(255,200,90,0.55)"); glow.addColorStop(1, "rgba(255,200,90,0)");
+    g.fillStyle = glow; g.fillRect(0, 0, 720, 340);
+    g.fillStyle = "rgba(255,210,120,0.12)";
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; g.beginPath(); g.moveTo(360, 160); g.arc(360, 160, 300, a, a + 0.2); g.fill(); }
+    BBArt.blit(g, "boss", 360, 232, 190, -1, false);
+    BBArt.blit(g, "runner", 150, 220, 105, 1, false);
+    BBArt.blit(g, "bomber", 575, 222, 105, -1, false);
+    BBArt.blit(g, "brute", 78, 262, 105, 2, false);
+    BBArt.blit(g, "archer", 648, 262, 115, -1, false);
+    for (const [look, x, y, s] of [["gunners", 195, 300, 120], ["demo", 525, 300, 120], ["engineers", 282, 318, 135], ["medics", 438, 318, 135], ["soldier", 360, 336, 160]]) BBArt.blit(g, look, x, y, s, -1, false);
   }
 
   function perkCard(id, act, opts) {
@@ -1278,7 +1383,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const st = P(id);
     const lvlTxt = opts.noLevel ? "" : (st ? ` <small>owned ×${st}</small>` : "");
     return `<button class="pcard r${p.r} ${opts.cls || ""}" data-act="${act}" data-arg="${opts.arg != null ? opts.arg : id}" ${opts.disabled ? "disabled" : ""}>
-      <div class="pi">${p.icon}</div><div class="pn">${esc(p.name)}${lvlTxt}</div><div class="pd">${esc(p.desc)}</div>
+      <div class="pi">${BBIcons.svg(id)}</div><div class="pn">${esc(p.name)}${lvlTxt}</div><div class="pd">${esc(p.desc)}</div>
       <div class="pr">${RARITY[p.r]}</div>${opts.price != null ? `<div class="price">${opts.price}<span class="${opts.medal ? "medal" : "coin"}"></span></div>` : ""}</button>`;
   }
   function anteBar(run) {
@@ -1290,19 +1395,20 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   }
   function modBox(ids, title) {
     if (!ids.length) return "";
-    return `<div class="box mod"><b>${title}</b><br>${ids.map((m) => `${MODS[m].icon} <b>${MODS[m].name}</b>: ${MODS[m].desc}`).join("<br>")}</div>`;
+    return `<div class="box mod"><b>${title}</b><br>${ids.map((m) => `${BBIcons.svg(m)} <b>${MODS[m].name}</b>: ${MODS[m].desc}`).join("<br>")}</div>`;
   }
   function ownedChips(run) {
     const ids = Object.keys(run.perks).filter((id) => run.perks[id] > 0);
     if (!ids.length) return '<p class="sub">No perks yet. Clear levels to draft some.</p>';
-    return `<div class="chips">${ids.map((id) => `<span>${PERKS[id].icon} ${esc(PERKS[id].name)}${run.perks[id] > 1 ? " ×" + run.perks[id] : ""}</span>`).join("")}</div>`;
+    return `<div class="chips">${ids.map((id) => `<span>${BBIcons.svg(id)} ${esc(PERKS[id].name)}${run.perks[id] > 1 ? " ×" + run.perks[id] : ""}</span>`).join("")}</div>`;
   }
 
   function screenTitle() {
     G.mode = "menu";
     const run = RUN();
     const s = save.stats;
-    let h = `<h1 class="h1">BRIDGE BLITZ<em>ROGUELIKE</em></h1>
+    let h = `<h1 class="logo"><span data-t="BRIDGE">BRIDGE</span><span data-t="BLITZ">BLITZ</span><em>ROGUELIKE</em></h1>
+      <canvas id="hero" width="720" height="340" aria-hidden="true"></canvas>
       <div class="big"><span>${save.medals}</span><span class="medal"></span></div>
       <p class="sub">Medals unlock new perks, squads and permanent upgrades in the Armory.</p>`;
     if (save.migrated && s.runs === 0) h += `<div class="box">Welcome back! Your progress from the old version earned you <b>${save.migrated} medals</b> to start.</div>`;
@@ -1312,6 +1418,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       <div class="box"><b>How a run works</b><br>Clear ${ANTES} antes of 3 levels each: Patrol, Assault and a Boss with a twist. After every level, pick a perk. After each boss, spend gold in the shop. Lose your whole squad and the run is over, but you keep the medals you earned. Beat ante ${ANTES} and you can keep going in <b>Endless</b> to see how far your build can get.</div>`;
     if (s.runs) h += `<p class="sub">Best: ante ${s.bestAnte}${s.bestEndless ? ` · endless ante ${s.bestEndless}` : ""} · ${s.wins} win${s.wins === 1 ? "" : "s"}</p>`;
     showScreen(h);
+    paintHero();
   }
 
   function screenSquads() {
@@ -1320,7 +1427,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       const q = SQUADS[id];
       const ok = !!save.squads[id];
       h += `<button class="pcard ${ok ? "r0" : "locked"}" data-act="${ok ? "pick-squad" : "armory"}" data-arg="${id}">
-        <div class="pi">${q.icon}</div><div class="pn">${q.name}</div><div class="pd">${esc(q.desc)}</div>
+        <div class="pi">${portrait(id)}</div><div class="pn">${q.name}</div><div class="pd">${esc(q.desc)}</div>
         <div class="pr">${ok ? "Ready" : "Locked"}</div>${ok ? "" : `<div class="price">${q.cost}<span class="medal"></span></div>`}</button>`;
     }
     h += `</div><button class="btn dark" data-act="title">Back</button>`;
@@ -1339,7 +1446,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     h += modBox(mods, "This level:");
     if (run.lvl < 2) {
       const bossMods = modsFor(run, 2);
-      h += `<div class="box">Ante boss: ${bossMods.map((m) => `${MODS[m].icon} <b>${MODS[m].name}</b>`).join(" + ")}<br><span style="opacity:.8">${bossMods.map((m) => MODS[m].desc).join(" ")}</span></div>`;
+      h += `<div class="box">Ante boss: ${bossMods.map((m) => `${BBIcons.svg(m)} <b>${MODS[m].name}</b>`).join(" + ")}<br><span style="opacity:.8">${bossMods.map((m) => MODS[m].desc).join(" ")}</span></div>`;
     }
     h += `<div class="box"><div class="stat"><span>Squad at start</span><b>${startCount()}</b></div>
       <div class="stat"><span>Damage</span><b>×${damage().toFixed(2)}</b></div>
@@ -1402,12 +1509,12 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     let h = `<h2 class="h2">${title}</h2>
       <p class="sub">${sum.how === "lost" ? `Fell on ${where}, ${LEVEL_TYPES[r.lvl]}, ${sum.progress}% across.` : `Reached ${where}.`}</p>
       <div class="big"><span>+${sum.medals}</span><span class="medal"></span></div>
-      <div class="box"><div class="stat"><span>Squad</span><b>${SQUADS[r.squad].icon} ${SQUADS[r.squad].name}</b></div>
+      <div class="box"><div class="stat"><span>Squad</span><b>${SQUADS[r.squad].name}</b></div>
       <div class="stat"><span>Levels cleared</span><b>${r.levelsCleared}</b></div>
       <div class="stat"><span>Bosses beaten</span><b>${r.bosses}</b></div>
       <div class="stat"><span>Enemies defeated</span><b>${r.kills}</b></div>
       <div class="stat"><span>Medals now</span><b>${save.medals}</b></div></div>
-      <div class="chips">${Object.keys(r.perks).filter((id) => r.perks[id] > 0).map((id) => `<span>${PERKS[id].icon} ${esc(PERKS[id].name)}${r.perks[id] > 1 ? " ×" + r.perks[id] : ""}</span>`).join("")}</div>
+      <div class="chips">${Object.keys(r.perks).filter((id) => r.perks[id] > 0).map((id) => `<span>${BBIcons.svg(id)} ${esc(PERKS[id].name)}${r.perks[id] > 1 ? " ×" + r.perks[id] : ""}</span>`).join("")}</div>
       <button class="btn gold" data-act="armory">Armory</button>
       <button class="btn green" data-act="squads">New run</button>
       <button class="btn dark" data-act="title">Menu</button>`;
@@ -1422,7 +1529,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       if (id === "rookies") continue;
       const q = SQUADS[id], own = !!save.squads[id];
       h += `<button class="pcard r1 ${own ? "owned" : ""}" data-act="buy-squad" data-arg="${id}" ${own || save.medals < q.cost ? "disabled" : ""}>
-        <div class="pi">${q.icon}</div><div class="pn">${q.name}</div><div class="pd">${esc(q.desc)}</div><div class="pr">${own ? "Unlocked" : "Squad"}</div>
+        <div class="pi">${portrait(id)}</div><div class="pn">${q.name}</div><div class="pd">${esc(q.desc)}</div><div class="pr">${own ? "Unlocked" : "Squad"}</div>
         ${own ? "" : `<div class="price">${q.cost}<span class="medal"></span></div>`}</button>`;
     }
     h += `</div><div class="section">New perks for the draft pool</div><div class="cards">`;
@@ -1434,7 +1541,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     for (const id of Object.keys(UPGRADES)) {
       const u = UPGRADES[id], lv = save.upg[id] || 0, maxed = lv >= u.max, cost = u.cost(lv);
       h += `<button class="pcard r2 ${maxed ? "owned" : ""}" data-act="upgrade" data-arg="${id}" ${maxed || save.medals < cost ? "disabled" : ""}>
-        <div class="pi">${u.icon}</div><div class="pn">${u.name} <small>${lv}/${u.max}</small></div><div class="pd">${esc(u.desc)}</div>
+        <div class="pi">${BBIcons.svg(id)}</div><div class="pn">${u.name} <small>${lv}/${u.max}</small></div><div class="pd">${esc(u.desc)}</div>
         <div class="pr">${maxed ? "Maxed" : "Upgrade"}</div>${maxed ? "" : `<div class="price">${cost}<span class="medal"></span></div>`}</button>`;
     }
     h += `</div><button class="btn dark" data-act="back">Back</button>`;
