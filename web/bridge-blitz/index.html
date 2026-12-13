@@ -28,6 +28,23 @@ canvas { display: block; width: 100%; height: 100%; }
 .home { pointer-events: auto; color: #fff; text-decoration: none; font: 700 13px var(--font-ui); background: rgba(27, 42, 74, 0.55); padding: 6px 10px; border-radius: 999px; border: 0; cursor: pointer; }
 .left, .right { display: flex; gap: 8px; align-items: center; }
 .iconbtn { pointer-events: auto; border: 0; background: rgba(27, 42, 74, 0.55); color: #fff; border-radius: 999px; width: 36px; height: 32px; font-size: 15px; cursor: pointer; }
+.home, .lvl { white-space: nowrap; }
+@media (max-width: 430px) {
+  .hud, .left, .right { gap: 5px; }
+  .home { font-size: 0; }
+  .home::before { content: "←"; font-size: 15px; }
+  .pill { min-width: 74px; font-size: 19px; padding-left: 10px; }
+  .coin { width: 22px; height: 22px; }
+  .iconbtn { width: 33px; }
+}
+@media (max-width: 370px) {
+  .hud { padding-left: 8px; padding-right: 8px; }
+  .hud, .left, .right { gap: 4px; }
+  .home { padding: 5px 8px; }
+  .pill { min-width: 0; font-size: 17px; padding-left: 8px; gap: 5px; }
+  .coin { width: 18px; height: 18px; }
+  .iconbtn { width: 29px; height: 29px; font-size: 13px; }
+}
 .perkbar { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 0 10px; pointer-events: none; z-index: 4; }
 .perkbar span { background: rgba(18, 28, 48, .7); color: #fff; border-radius: 999px; padding: 2px 8px 2px 6px; font: 700 12px var(--font-ui); display: inline-flex; gap: 3px; align-items: center; }
 .hint { pointer-events: none; position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); font: 400 20px var(--font-game); color: #fff; text-shadow: 0 2px 0 var(--shadow); text-align: center; white-space: nowrap; z-index: 4; }
@@ -113,6 +130,9 @@ canvas { display: block; width: 100%; height: 100%; }
 .meter { height: 8px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; margin-top: 4px; }
 .meter i { display: block; height: 100%; background: var(--gold); }
 @media (prefers-reduced-motion: reduce) { .ability.ready { animation: none; } }
+.iconbtn.off { opacity: .45; text-decoration: line-through; }
+.score { font: 400 44px var(--font-game); text-align: center; color: var(--gold); text-shadow: 0 3px 0 var(--shadow); }
+.share { white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 </style>
 </head>
@@ -125,6 +145,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   <div class="right">
     <div class="pill" id="goldPill"><span id="gold">0</span><span class="coin"></span></div>
     <button class="iconbtn" id="pause" aria-label="Pause" hidden>❚❚</button>
+    <button class="iconbtn" id="musicBtn" aria-label="Music on">♫</button>
     <button class="iconbtn" id="mute" aria-label="Sound on">🔊</button>
   </div>
 </div>
@@ -134,11 +155,12 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 <div class="toast" id="toast" hidden></div>
 <div class="screen" id="screen" hidden></div>
 
-<script src="art.js?v=6"></script>
-<script src="bosses.js?v=6"></script>
-<script src="extra.js?v=6"></script>
-<script src="scene.js?v=6"></script>
-<script src="icons.js?v=6"></script>
+<script src="art.js?v=7"></script>
+<script src="music.js?v=7"></script>
+<script src="bosses.js?v=7"></script>
+<script src="extra.js?v=7"></script>
+<script src="scene.js?v=7"></script>
+<script src="icons.js?v=7"></script>
 <script>
 (() => {
   "use strict";
@@ -218,7 +240,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   const save = {
     medals: 0, unlocked: {}, upg: { vet: 0, chest: 0, reroll: 0, scout: 0 }, squads: { rookies: true },
     stats: { runs: 0, wins: 0, bestAnte: 0, bestEndless: 0, bosses: 0, kills: 0, levels: 0, medalsEarned: 0, goldSpent: 0, rerolls: 0, badGates: 0, blocks: 0, smashed: 0, abilities: 0, forks: 0, gained: 0 },
-    muted: false, run: null, migrated: 0,
+    muted: false, music: true, run: null, parked: null, daily: {}, migrated: 0,
   };
   let hadMeta = false;
   try {
@@ -251,6 +273,29 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   const P = (id) => (save.run && save.run.perks[id]) || 0;
   const isUnlocked = (id) => !PERKS[id].locked || !!save.unlocked[id];
 
+  // the daily run is the same for everyone: no permanent upgrades, every perk in the pool
+  const isDaily = () => !!(save.run && save.run.daily);
+  const upg = (id) => (isDaily() ? 0 : save.upg[id] || 0);
+  function hash(...parts) {
+    let h = 2166136261;
+    for (const c of parts.join("|")) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return h >>> 0;
+  }
+  function seeded(...parts) {
+    let a = hash(...parts);
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), a | 1);
+      t = (t + Math.imul(t ^ (t >>> 7), t | 61)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // choices that must match between players come from the run's seed in a daily
+  const chance = (...parts) => (isDaily() ? seeded(save.run.seed, ...parts) : Math.random);
+  function today() {
+    const d = new Date(), two = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  }
   // derived stats
   const squadDef = () => SQUADS[(save.run && save.run.squad) || "rookies"] || SQUADS.rookies;
   const fireInterval = () => 0.34 / ((1 + 0.15 * P("rapid") + 0.4 * P("overclock") + (G.adrenT > 0 ? 0.5 * P("adrenaline") : 0)) * (squadDef().fire || 1) * (G.stormT > 0 ? 2.5 : 1));
@@ -267,7 +312,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   const priceScale = (ante) => 1 + 0.3 * (ante - 1);
   const gateMult = () => 1 + 0.3 * P("tuner");
   const critChance = () => Math.min(0.6, 0.12 * P("crit") + 0.08 * P("loaded"));
-  const startCount = () => Math.max(1, 1 + 2 * P("reinf") + save.upg.vet + (squadDef().start || 0));
+  const startCount = () => Math.max(1, 1 + 2 * P("reinf") + upg("vet") + (squadDef().start || 0));
 
   // ================================================================ random
   let seed = 1;
@@ -288,16 +333,44 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (lvl === 2 && run.ante > ANTES && run.mod2) m.push(run.mod2);
     return m;
   }
-  function pickMod(exclude) {
+  function pickMod(exclude, random) {
     const pool = MOD_IDS.filter((m) => !exclude.includes(m));
-    return mrand(pool);
+    return pool[Math.floor((random || Math.random)() * pool.length)];
   }
+
+  function useSlot(daily) {
+    if (save.run && !!save.run.daily === daily) return;
+    const other = save.parked && !!save.parked.daily === daily ? save.parked : null;
+    if (save.run) save.parked = save.run; else if (other) save.parked = null;
+    save.run = other;
+    persist();
+  }
+  const runOfKind = (daily) => [save.run, save.parked].find((r) => r && !!r.daily === daily) || null;
+
+  function dailySetup(date) {
+    const random = seeded("bridge-blitz", date);
+    const squads = Object.keys(SQUADS);
+    return { seed: Math.floor(random() * 1e9), squad: squads[Math.floor(random() * squads.length)], mod: MOD_IDS[Math.floor(random() * MOD_IDS.length)] };
+  }
+  function newDaily() {
+    const date = today(), set = dailySetup(date);
+    const entry = save.daily[date] || (save.daily[date] = { attempts: 0, best: 0, first: null, where: "" });
+    entry.attempts++;
+    for (const old of Object.keys(save.daily).sort().slice(0, -14)) delete save.daily[old];
+    newRun(set.squad);
+    Object.assign(save.run, { daily: date, attempt: entry.attempts, seed: set.seed, mod: set.mod, gold: 0 });
+    persist();
+  }
+  function dailyScore(run, progress) {
+    return run.levelsCleared * 1000 + run.bosses * 500 + run.kills + progress * 5 + run.gold + (run.won ? 5000 : 0);
+  }
+  const shareText = (date, e) => `Bridge Blitz daily ${date}\nScore ${e.best.toLocaleString("en-GB")} · ${e.where}\nFirst try ${(e.first || 0).toLocaleString("en-GB")} · ${e.attempts} attempt${e.attempts === 1 ? "" : "s"}`;
 
   function newRun(squadId) {
     const sq = SQUADS[squadId];
     save.run = {
       squad: squadId, ante: 1, lvl: 0, endless: false, won: false,
-      gold: 25 * save.upg.chest, perks: Object.assign({}, sq.perks), windUsed: false,
+      gold: 25 * (save.upg.chest || 0), perks: Object.assign({}, sq.perks), windUsed: false,
       kills: 0, levelsCleared: 0, bosses: 0, mod: pickMod([]), mod2: null,
       seed: Math.floor(Math.random() * 1e9), phase: "intro", offer: null, shop: null, rerollsUsed: 0, freeRerolls: 0,
       draftCount: 0,
@@ -467,6 +540,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const L = G.L;
     while (G.nextEvent < L.events.length && L.events[G.nextEvent].z - G.travelled <= horizon) {
       const e = L.events[G.nextEvent++];
+      seed = hash(RUN().seed, L.ante, L.lvl, G.nextEvent);
       const z = e.z - G.travelled;
       const hw = G.hw;
       if (e.kind === "wave") {
@@ -627,7 +701,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const pool = open(2).length ? open(2) : open(1);
     const run = RUN();
     if (!pool.length) { run.gold += 60; pop("+60 gold", G.squadX, 0.5, "#ffd84a", 3); return; }
-    const id = mrand(pool);
+    const id = pool[Math.floor(chance("rare", run.ante)() * pool.length)];
     run.perks[id] = (run.perks[id] || 0) + 1;
     if (id === "shield") G.shields += 4;
     toast(id, "Rare perk: " + PERKS[id].name, PERKS[id].desc);
@@ -1152,7 +1226,14 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const medals = medalsFor(run);
     save.medals += medals;
     save.stats.medalsEarned += medals;
-    const summary = { how, medals, run: JSON.parse(JSON.stringify(run)), progress: G.L ? Math.round(100 * Math.min(1, G.travelled / G.L.length)) : 0 };
+    const progress = G.L && run.phase === "playing" ? Math.round(100 * Math.min(1, G.travelled / G.L.length)) : 0;
+    const summary = { how, medals, run: JSON.parse(JSON.stringify(run)), progress };
+    if (run.daily && save.daily[run.daily]) {
+      const e = save.daily[run.daily], score = dailyScore(run, progress);
+      summary.score = score;
+      if (e.first === null && run.attempt === 1) e.first = score;
+      if (score >= e.best) { e.best = score; e.where = run.won ? "Won all 8 antes" : `Ante ${run.ante} ${LEVEL_TYPES[run.lvl]}`; }
+    }
     save.run = null;
     persist();
     G.mode = "menu";
@@ -1162,14 +1243,14 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   function rarityWeights(afterBoss) { return afterBoss ? [30, 45, 25] : [62, 30, 8]; }
 
-  const offerable = (id) => isUnlocked(id) && P(id) < PERKS[id].max && (!PERKS[id].needs || P(PERKS[id].needs) > 0);
-  function pickPerks(n, weights) {
+  const offerable = (id) => (isDaily() || isUnlocked(id)) && P(id) < PERKS[id].max && (!PERKS[id].needs || P(PERKS[id].needs) > 0);
+  function pickPerks(n, weights, random) {
     const pool = Object.keys(PERKS).filter(offerable);
     const out = [];
     while (out.length < n && pool.length) {
       let total = 0;
       for (const id of pool) total += weights[PERKS[id].r];
-      let x = Math.random() * total, chosen = pool[0];
+      let x = (random || Math.random)() * total, chosen = pool[0];
       for (const id of pool) { x -= weights[PERKS[id].r]; if (x <= 0) { chosen = id; break; } }
       out.push(chosen);
       pool.splice(pool.indexOf(chosen), 1);
@@ -1180,8 +1261,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function makeDraft(afterBoss) {
     const run = RUN();
     let n = 3 + (P("lucky") ? 1 : 0);
-    if (run.lvl === 0 && save.upg.scout) n++;
-    run.offer = pickPerks(n, rarityWeights(afterBoss));
+    if (run.lvl === 0 && upg("scout")) n++;
+    run.offer = pickPerks(n, rarityWeights(afterBoss), chance("draft", run.ante, run.lvl));
   }
 
   function shopPrice(id, ante) {
@@ -1191,7 +1272,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   }
   function makeShop() {
     const run = RUN();
-    const ids = pickPerks(4, [45, 38, 17]);
+    const ids = pickPerks(4, [45, 38, 17], chance("shop", run.ante, run.rerollsUsed));
     run.shop = ids.map((id) => ({ id, price: shopPrice(id, run.ante), sold: false }));
   }
   function rerollCost() { const run = RUN(); return run.freeRerolls > 0 ? 0 : Math.round((10 + 10 * run.rerollsUsed) * priceScale(run.ante) / 5) * 5; }
@@ -1202,7 +1283,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (run.lvl === 2) {
       run.phase = "shop";
       run.rerollsUsed = 0;
-      run.freeRerolls = save.upg.reroll;
+      run.freeRerolls = upg("reroll");
       makeShop();
     } else {
       run.lvl++;
@@ -1218,8 +1299,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const prev = [run.mod, run.mod2].filter(Boolean);
     run.ante++;
     run.lvl = 0;
-    run.mod = pickMod(prev);
-    run.mod2 = run.ante > ANTES ? pickMod(prev.concat([run.mod])) : null;
+    const random = chance("mod", run.ante);
+    run.mod = pickMod(prev, random);
+    run.mod2 = run.ante > ANTES ? pickMod(prev.concat([run.mod]), random) : null;
     run.phase = "intro";
     persist();
     showPhase();
@@ -1545,7 +1627,17 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (save.muted) return null;
     if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
     if (ac.state === "suspended") ac.resume();
+    BBMusic.start(ac);
+    BBMusic.setEnabled(save.music);
     return ac;
+  }
+  // which tune suits the moment
+  function scoreMusic() {
+    const fighting = G.mode === "play" || G.mode === "paused";
+    const run = RUN();
+    const boss = fighting && G.L && G.L.type === 2;
+    BBMusic.setTrack(fighting ? (boss ? "boss" : "level") : "menu", fighting && run ? [0, 0, 3, -2, 5, 1, -1, 2][(run.ante - 1) % 8] : 0);
+    BBMusic.duck(G.mode === "paused");
   }
   function tone(freq, dur, type, vol, slide) {
     const a = audio(); if (!a) return;
@@ -1600,10 +1692,12 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     $("gold").textContent = inRun ? run.gold : 0;
     $("pause").hidden = G.mode !== "play";
     $("mute").textContent = save.muted ? "🔇" : "🔊";
+    $("musicBtn").classList.toggle("off", !save.music || save.muted);
+    $("musicBtn").setAttribute("aria-label", save.music ? "Music on" : "Music off");
     $("mute").setAttribute("aria-label", save.muted ? "Sound off" : "Sound on");
     if (inRun) {
       const end = run.ante > ANTES;
-      $("lvl").innerHTML = `${end ? "Endless " : ""}Ante ${run.ante}<small>${LEVEL_TYPES[run.lvl]} · ${run.lvl + 1}/3</small>`;
+      $("lvl").innerHTML = `${end ? "Endless " : ""}Ante ${run.ante}<small>${run.daily ? "★ " : ""}${LEVEL_TYPES[run.lvl]} · ${run.lvl + 1}/3</small>`;
     } else $("lvl").textContent = "";
     const bar = $("perkbar");
     if (inRun && (G.mode === "play" || G.mode === "paused")) {
@@ -1669,7 +1763,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   function screenTitle() {
     G.mode = "menu";
-    const run = RUN();
+    const run = runOfKind(false);
+    const daily = runOfKind(true), entry = save.daily[today()];
     const s = save.stats;
     let h = `<h1 class="logo"><span data-t="BRIDGE">BRIDGE</span><span data-t="BLITZ">BLITZ</span><em>ROGUELIKE</em></h1>
       <canvas id="hero" width="720" height="340" aria-hidden="true"></canvas>
@@ -1678,11 +1773,37 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (save.migrated && s.runs === 0) h += `<div class="box">Welcome back! Your progress from the old version earned you <b>${save.migrated} medals</b> to start.</div>`;
     if (run) h += `<button class="btn green" data-act="continue">Continue run<small>${run.ante > ANTES ? "Endless " : ""}Ante ${run.ante} · ${LEVEL_TYPES[run.lvl]} · ${run.gold} gold</small></button>`;
     h += `<button class="btn ${run ? "dark" : "green"}" data-act="squads">${run ? "Abandon & start new run" : "Start a run"}</button>
+      <button class="btn" data-act="daily">Daily run<small>${daily && daily.daily === today() ? `In progress: ante ${daily.ante}` : entry && entry.best ? `Today's best ${entry.best.toLocaleString("en-GB")}` : "Same bridge for everyone, new each day"}</small></button>
       <div class="row"><button class="btn gold" data-act="armory">Armory</button><button class="btn dark" data-act="records">Records</button></div>
       <div class="box"><b>How a run works</b><br>Clear ${ANTES} antes of 3 levels each: Patrol, Assault and a Boss with a twist. After every level, pick a perk. After each boss, spend gold in the shop. Lose your whole squad and the run is over, but you keep the medals you earned. Beat ante ${ANTES} and you can keep going in <b>Endless</b> to see how far your build can get.</div>`;
     if (s.runs) h += `<p class="sub">Best: ante ${s.bestAnte}${s.bestEndless ? ` · endless ante ${s.bestEndless}` : ""} · ${s.wins} win${s.wins === 1 ? "" : "s"}</p>`;
     showScreen(h);
     paintHero();
+  }
+
+  function screenDaily() {
+    const date = today(), set = dailySetup(date), entry = save.daily[date], live = runOfKind(true);
+    const squad = SQUADS[set.squad];
+    let h = `<span class="tag">${date}</span><h2 class="h2">Daily run</h2>
+      <p class="sub">Everyone gets the same bridge, bosses, squad and perk offers today. No Armory upgrades, and every perk is in the pool.</p>
+      <div class="box">${portrait(set.squad)} <b>${squad.name}</b><br>${esc(squad.desc)}</div>`;
+    h += modBox([set.mod], "First boss modifier:");
+    if (entry && entry.best) h += `<div class="box share">${esc(shareText(date, entry))}</div><button class="btn gold" data-act="share" data-arg="${date}">Share score</button>`;
+    h += `<button class="btn green" data-act="daily-play">${live && live.daily === date ? "Continue today's run" : entry && entry.attempts ? "Try again" : "Play"}</button>`;
+    const past = Object.keys(save.daily).filter((k) => k !== date && save.daily[k].best).sort().reverse().slice(0, 7);
+    if (past.length) h += `<div class="section">Recent days</div><div class="box">${past.map((k) => `<div class="stat"><span>${k}</span><b>${save.daily[k].best.toLocaleString("en-GB")}</b></div>`).join("")}</div>`;
+    h += `<button class="btn dark" data-act="title">Back</button>`;
+    showScreen(h);
+  }
+
+  function share(date) {
+    const entry = save.daily[date];
+    if (!entry) return;
+    const text = shareText(date, entry);
+    const copied = () => toast("trophy", "Copied", "Paste your score anywhere.");
+    const copy = () => { if (navigator.clipboard) navigator.clipboard.writeText(text).then(copied, () => toast("trophy", "Couldn't copy", "Press and hold the score to copy it.")); };
+    if (navigator.share) navigator.share({ text }).catch((e) => { if (e && e.name !== "AbortError") copy(); });
+    else copy();
   }
 
   function screenSquads() {
@@ -1782,6 +1903,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       <div class="stat"><span>Bosses beaten</span><b>${r.bosses}</b></div>
       <div class="stat"><span>Enemies defeated</span><b>${r.kills}</b></div>
       <div class="stat"><span>Medals now</span><b>${save.medals}</b></div></div>
+      ${r.daily ? `<div class="box">Daily ${r.daily} score<div class="score">${(sum.score || 0).toLocaleString("en-GB")}</div></div>
+      <button class="btn gold" data-act="share" data-arg="${r.daily}">Share score</button>
+      <button class="btn" data-act="daily">Daily run</button>` : ""}
       <div class="chips">${Object.keys(r.perks).filter((id) => r.perks[id] > 0).map((id) => `<span>${BBIcons.svg(id)} ${esc(PERKS[id].name)}${r.perks[id] > 1 ? " ×" + r.perks[id] : ""}</span>`).join("")}</div>
       <button class="btn gold" data-act="armory">Armory</button>
       <button class="btn green" data-act="squads">New run</button>
@@ -1860,14 +1984,23 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const run = RUN();
     switch (a) {
       case "title": screenTitle(); break;
-      case "continue": showPhase(); break;
+      case "continue": useSlot(false); showPhase(); break;
+      case "daily": screenDaily(); break;
+      case "share": share(arg); break;
+      case "daily-play": {
+        const live = runOfKind(true);
+        useSlot(true);
+        if (live && live.daily === today()) { showPhase(); break; }
+        if (live) { G.L = null; endRun("abandon"); }   // yesterday's unfinished daily is scored and closed
+        newDaily(); showPhase(); break;
+      }
       case "squads":
-        if (run) {
+        if (runOfKind(false)) {
           if (!confirm("Abandon the current run? You'll keep the medals it has earned so far.")) return;
-          endRun("abandon"); screenSquads();
+          useSlot(false); endRun("abandon"); screenSquads();
         } else screenSquads();
         break;
-      case "pick-squad": newRun(arg); showPhase(); break;
+      case "pick-squad": useSlot(false); newRun(arg); showPhase(); break;
       case "armory": armoryBack = scr.querySelector(".h2") && /Choose/.test(scr.querySelector(".h2").textContent) ? "squads" : "title"; screenArmory(); break;
       case "back": if (armoryBack === "squads") screenSquads(); else screenTitle(); break;
       case "records": screenRecords(); break;
@@ -1918,14 +2051,28 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     screenPause();
   }
   $("pause").addEventListener("click", (e) => { e.stopPropagation(); pause(); });
-  $("mute").addEventListener("click", (e) => { e.stopPropagation(); save.muted = !save.muted; persist(); refreshHud(); });
+  $("mute").addEventListener("click", (e) => {
+    e.stopPropagation(); save.muted = !save.muted; persist(); refreshHud();
+    if (save.muted) { BBMusic.setEnabled(false); if (ac) ac.suspend(); } else audio();
+  });
+  $("musicBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (save.muted) { save.muted = false; save.music = true; } else save.music = !save.music;
+    persist(); refreshHud(); audio(); BBMusic.setEnabled(save.music);
+  });
+  // browsers only allow sound after a touch or key press
+  document.addEventListener("pointerdown", () => audio(), { capture: true });
+  document.addEventListener("keydown", () => audio(), { capture: true });
   $("ability").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); audio(); useAbility(); });
   $("ability").addEventListener("click", (e) => { if (e.detail === 0) useAbility(); });   // keyboard activation
-  for (const id of ["pause", "mute"]) $(id).addEventListener("pointerdown", (e) => e.stopPropagation());
+  for (const id of ["pause", "mute", "musicBtn"]) $(id).addEventListener("pointerdown", (e) => e.stopPropagation());
   $("homeLink").addEventListener("click", (e) => {
     if (G.mode === "play") { e.preventDefault(); pause(); }
   });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { pause(); if (ac) ac.suspend(); }
+    else if (ac && !save.muted) ac.resume();
+  });
 
   // ================================================================ input
   let dragging = false, dragStartX = 0, dragStartSquad = 0;
@@ -1967,11 +2114,12 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (run && run.gold !== lastGold) { lastGold = run.gold; $("gold").textContent = run.gold; }
     drawWorld();
     refreshAbility();
+    scoreMusic();
     requestAnimationFrame(frame);
   }
 
   // test hook (lets automated checks drive the game without a screen)
-  window.__bridgeBlitz = { useAbility, PERKS, G, save, update, buildLevel, startLevel, act, newRun, levelClear, gateApply, gateBump, P };
+  window.__bridgeBlitz = { dailySetup, today, audioState: () => ac && ac.state, useAbility, PERKS, G, save, update, buildLevel, startLevel, act, newRun, levelClear, gateApply, gateBump, P };
 
   checkAchievements(false);   // credit progress made before achievements existed
   resize();
