@@ -221,7 +221,7 @@ window.BBScene = (() => {
   }
 
   // screen-space overlay: damage flash and the level banner
-  function overlay(e, W, H, label) {
+  function overlay(e, W, H, label, top) {
     const ctx = e.ctx;
     if (flash > 0) {
       const f = ctx.createRadialGradient(W / 2, H * 0.6, Math.min(W, H) * 0.25, W / 2, H * 0.6, Math.max(W, H) * 0.65);
@@ -230,14 +230,14 @@ window.BBScene = (() => {
     }
     if (bannerT > 0 && bannerText) {
       const inK = Math.min(1, (2.2 - bannerT) / 0.25), outK = Math.min(1, bannerT / 0.3);
-      const y = H * 0.3, h = 74, x = -(1 - inK) * W + (1 - outK) * W;
+      const h = 50, y = top + h / 2, x = -(1 - inK) * W + (1 - outK) * W;
       ctx.save(); ctx.translate(x, 0);
       ctx.fillStyle = INK; ctx.fillRect(-10, y - h / 2 - 5, W + 20, h + 10);
       ctx.fillStyle = bannerText.color; ctx.fillRect(-10, y - h / 2, W + 20, h);
       ctx.fillStyle = "rgba(255,255,255,0.14)";
       for (let k = -40; k < W + 40; k += 34) { ctx.beginPath(); ctx.moveTo(k, y + h / 2); ctx.lineTo(k + 26, y - h / 2); ctx.lineTo(k + 40, y - h / 2); ctx.lineTo(k + 14, y + h / 2); ctx.fill(); }
-      label(bannerText.title, W / 2, y - 8, 34, "#fff", INK);
-      label(bannerText.sub, W / 2, y + 23, 16, "#ffe9a0", INK);
+      label(bannerText.title, W / 2, y - 7, 25, "#fff", INK);
+      label(bannerText.sub, W / 2, y + 15, 13, "#ffe9a0", INK);
       ctx.restore();
     }
   }

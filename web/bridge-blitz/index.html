@@ -121,9 +121,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 <div class="hint" id="hint" hidden><span class="hand">👆</span>Drag to steer</div>
 <div class="screen" id="screen" hidden></div>
 
-<script src="art.js?v=4"></script>
-<script src="scene.js?v=4"></script>
-<script src="icons.js?v=4"></script>
+<script src="art.js?v=5"></script>
+<script src="scene.js?v=5"></script>
+<script src="icons.js?v=5"></script>
 <script>
 (() => {
   "use strict";
@@ -1161,7 +1161,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     }
     BBScene.weather(env, theme, W, H, G.time);
     ctx.restore();
-    BBScene.overlay(env, W, H, label);
+    BBScene.overlay(env, W, H, label, barY + 14);
 
     if (G.L && (G.mode === "play" || G.mode === "paused")) {
       const w = Math.min(220, W * 0.5), x = (W - w) / 2, y = barY;
