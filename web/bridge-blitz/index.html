@@ -103,6 +103,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 <div class="hint" id="hint" hidden><span class="hand">👆</span>Drag to steer</div>
 <div class="screen" id="screen" hidden></div>
 
+<script src="art.js?v=2"></script>
 <script>
 (() => {
   "use strict";
@@ -114,7 +115,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   const BULLET_SPEED = 42, BULLET_RANGE = 46;
   const GATE_HITS = 3, GATE_RANGE = 30;
   const MAX_SHOOTERS = 12;
-  const MAX_SQUAD = 400;     // hard cap so multiplier gates can't run away
+  const MAX_SQUAD = 9999;    // only a safety limit
   const ANTES = 8;           // antes to win a run; endless continues after
 
   // ================================================================ content
@@ -136,7 +137,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     exec:    { name: "Giant Slayer",   icon: "🗡️", r: 2, max: 2, desc: "+50% damage to bosses, elites and barriers." },
     rockets: { name: "Rocket Pod",     icon: "🚀", r: 2, max: 3, desc: "Launches a rocket every 2.5 s that blasts a whole crowd.", locked: true },
     wind:    { name: "Second Wind",    icon: "❤️", r: 2, max: 1, desc: "Once per run, revive with 6 soldiers when wiped out.", locked: true },
-    clone:   { name: "Cloning Vats",   icon: "🧬", r: 2, max: 2, desc: "Soldiers gained from gates and cages +50%.", locked: true },
+    clone:   { name: "Cloning Vats",   icon: "🧬", r: 2, max: 2, desc: "Soldiers gained from + gates and cages +50%.", locked: true },
     overclock: { name: "Overclock",    icon: "🔥", r: 2, max: 3, desc: "+40% fire rate and +20% damage.", locked: true },
     lucky:   { name: "Lucky Charm",    icon: "🍀", r: 2, max: 1, desc: "See 4 cards in every draft and get 15% off in the shop.", locked: true },
   };
@@ -436,7 +437,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function killEnemy(e) {
     e.hp = 0;
     G.kills++;
-    G.dead.push({ x: e.x, z: e.z, t: 0, dir: rnd() < 0.5 ? -1 : 1, kind: "enemy" });
+    G.dead.push({ x: e.x, z: e.z, t: 0, dir: rnd() < 0.5 ? -1 : 1, kind: "enemy", look: e.look });
     addGold(e.gold || (e.archer ? 3 : 1), e.x, e.z);
     sfx("hit");
     if (e.type === "bomber" && e.z < 6 && e.z > -1) {
@@ -474,16 +475,19 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (s.v < 1) { const div = Math.round(1 / s.v) - 1; s.v = div <= 1 ? 1 : 1 / div; }
     else s.v = Math.min(5, s.v + 1);
   }
+  // squad size after walking through a multiplier or divider gate
+  const gateResult = (s, count) => s.v >= 1
+    ? Math.min(MAX_SQUAD, count * s.v)
+    : Math.ceil(count / Math.round(1 / s.v));
   function gateApply(s) {
-    const before = G.count;
     if (!s.m) {
       if (s.v > 0) gainSoldiers(s.v, true);
       else if (s.v < 0) { pop(String(s.v), G.squadX, 0.5, "#ff6b6b"); loseSoldiers(-s.v); }
       return;
     }
-    const after = s.v >= 1 ? Math.floor(before * s.v) : Math.ceil(before * s.v);
-    // multipliers are strong early but capped so big squads don't explode
-    if (after > before) gainSoldiers(Math.min(after - before, Math.round(6 + 4 * G.L.d)), true);
+    const before = G.count, after = gateResult(s, before);
+    // exact multiplication: no per-gate limit, and Cloning Vats does not inflate it
+    if (after > before) gainSoldiers(after - before, false);
     else if (after < before) { pop(gateLabel(s), G.squadX, 0.5, "#ff6b6b"); loseSoldiers(before - after); }
   }
 
@@ -691,7 +695,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       if (e.hp <= 0 || e.archer) continue;
       if (e.z <= 0.7 && e.z > -1.5 && Math.abs(e.x - G.squadX) < r + 0.35) {
         e.hp = 0;
-        G.dead.push({ x: e.x, z: e.z, t: 0, dir: 1, kind: "enemy" });
+        G.dead.push({ x: e.x, z: e.z, t: 0, dir: 1, kind: "enemy", look: e.look });
         if (e.type === "bomber") { G.fx.push({ x: e.x, z: 0.5, t: 0, r: 1.6 }); sfx("boom"); }
         hurt(hitCost() * (e.mult || 1), true);
       }
@@ -815,7 +819,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     G.boss = null;
     G.clearing = true;
     // the squad is safe once the big one is down
-    for (const e of G.enemies) if (e.hp > 0) { e.hp = 0; G.dead.push({ x: e.x, z: e.z, t: 0, dir: 1, kind: "enemy" }); }
+    for (const e of G.enemies) if (e.hp > 0) { e.hp = 0; G.dead.push({ x: e.x, z: e.z, t: 0, dir: 1, kind: "enemy", look: e.look }); }
     G.arrows = [];
     setTimeout(levelClear, 800);
   }
@@ -984,6 +988,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   window.addEventListener("resize", resize);
 
   let camX = 0;
+  // drawing context handed to the artwork helpers in art.js
+  const env = { ctx, proj, poly, label, roundRect, hw: BASE_HW };
   function proj(x, y, z) {
     const d = z + CAM_D;
     if (d < 0.3) return null;
@@ -998,44 +1004,27 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const drawFar = BASE_FAR;
     ctx.save();
     ctx.translate(shake, shake * 0.5);
-    const sky = ctx.createLinearGradient(0, 0, 0, HY + 10);
-    sky.addColorStop(0, "#8fd0f5"); sky.addColorStop(1, "#d8f0fb");
-    ctx.fillStyle = sky; ctx.fillRect(-20, -20, W + 40, HY + 30);
-    const sea = ctx.createLinearGradient(0, HY, 0, H);
-    sea.addColorStop(0, "#5fb8d9"); sea.addColorStop(1, "#1f8fc0");
-    ctx.fillStyle = sea; ctx.fillRect(-20, HY, W + 40, H - HY + 20);
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
-    for (let k = 0; k < 40; k++) {
-      const zz = ((k * 7.3 - G.travelled * 0.8) % drawFar + drawFar) % drawFar;
-      const xx = (k % 2 ? 1 : -1) * (HW + 2 + (k * 13 % 17));
-      const p = proj(xx, 0, zz);
-      if (p) ctx.fillRect(p.x - p.s * 0.6, p.y, p.s * 1.2, Math.max(1, p.s * 0.06));
-    }
-    const rail = 0.35;
-    ctx.fillStyle = "#6f7378";
-    poly([proj(-HW - rail, 0, -2), proj(HW + rail, 0, -2), proj(HW + rail, 0, drawFar), proj(-HW - rail, 0, drawFar)]);
-    ctx.fillStyle = "#9a9ea3";
-    poly([proj(-HW, 0, -2), proj(HW, 0, -2), proj(HW, 0, drawFar), proj(-HW, 0, drawFar)]);
-    ctx.strokeStyle = "rgba(0,0,0,0.06)";
-    ctx.lineWidth = 1;
-    for (let zz = -(G.travelled % 3); zz < drawFar; zz += 3) {
-      const l = proj(-HW, 0, zz), rr = proj(HW, 0, zz);
-      if (!l || !rr) continue;
-      ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(rr.x, rr.y); ctx.stroke();
-    }
-    ctx.fillStyle = "#c9ccd0";
-    poly([proj(-HW, 0, -2), proj(-HW + 0.12, 0, -2), proj(-HW + 0.12, 0, drawFar), proj(-HW, 0, drawFar)]);
-    poly([proj(HW - 0.12, 0, -2), proj(HW, 0, -2), proj(HW, 0, drawFar), proj(HW - 0.12, 0, drawFar)]);
+    env.hw = HW;
+    const theme = BBArt.theme(save.run ? save.run.ante : 1);
+    BBArt.backdrop(env, theme, W, H, HY, G.time, G.travelled);
+    BBArt.bridge(env, theme, G.travelled);
 
     // boss slam warning
     if (G.boss && G.boss.slam) {
       const s = G.boss.slam;
       const k = 1 - s.t / s.T;
-      ctx.fillStyle = `rgba(255,40,40,${0.18 + 0.35 * k + 0.15 * Math.sin(G.time * 30)})`;
+      ctx.fillStyle = `rgba(255,30,30,${0.34 + 0.34 * k + 0.12 * Math.sin(G.time * 30)})`;
       poly([proj(s.x - s.w, 0.01, -1), proj(s.x + s.w, 0.01, -1), proj(s.x + s.w, 0.01, G.boss.z), proj(s.x - s.w, 0.01, G.boss.z)]);
+      ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 3;
+      for (const x of [s.x - s.w, s.x + s.w]) {
+        const a = proj(x, 0.02, -1), b = proj(x, 0.02, G.boss.z);
+        if (a && b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      }
     }
 
     const items = [];
+    for (let z = -(G.travelled % 3); z < drawFar; z += 3) items.push({ z: z + 0.01, scenery: true, draw: () => BBArt.railing(env, z) });
+    for (let z = 36 - (G.travelled % 36); z < drawFar; z += 36) items.push({ z, scenery: true, draw: () => BBArt.tower(env, z) });
     for (const g of G.gates) items.push({ z: g.z, draw: () => drawGate(g) });
     for (const o of G.obstacles) items.push({ z: o.z, draw: () => drawObstacle(o) });
     for (const c of G.cages) items.push({ z: c.z, draw: () => drawCage(c) });
@@ -1052,7 +1041,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     for (const k of G.rockets) items.push({ z: k.z, draw: () => drawRocket(k) });
     for (const f of G.fx) items.push({ z: f.z, draw: () => drawFx(f) });
     items.sort((p, q) => q.z - p.z);
-    for (const it of items) if (it.z < FAR + 14 && it.z > -CAM_D + 0.6) it.draw();
+    for (const it of items) if (it.z < (it.scenery ? drawFar : FAR + 14) && it.z > -CAM_D + 0.6) it.draw();
 
     // fog
     if (FAR < BASE_FAR) {
@@ -1108,17 +1097,6 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     ctx.strokeText(text, x, y); ctx.fillStyle = fill; ctx.fillText(text, x, y);
   }
 
-  const LOOK = {
-    soldier: { helmet: "#2f8cff", shirt: "#bff0e6", pants: "#2a7de1", skin: "#f1c7a3" },
-    enemy: { helmet: "#e02b2b", shirt: "#f0c3a5", pants: "#d62828", skin: "#f0c3a5" },
-    archer: { helmet: "#8e44ad", shirt: "#e9d5f5", pants: "#6c3483", skin: "#f0c3a5" },
-    runner: { helmet: "#ff7a1a", shirt: "#ffd9a8", pants: "#e8590c", skin: "#f0c3a5" },
-    brute: { helmet: "#5a2a82", shirt: "#7a3f3f", pants: "#3b2a2a", skin: "#d9a07a" },
-    bomber: { helmet: "#2b2b2b", shirt: "#ff9a3c", pants: "#444", skin: "#f0c3a5" },
-    splitter: { helmet: "#1fa86a", shirt: "#a7f0c8", pants: "#14804f", skin: "#f0c3a5" },
-    elite: { helmet: "#ffb000", shirt: "#3a3f4a", pants: "#24272e", skin: "#e8b48f" },
-    boss: { helmet: "#e02b2b", shirt: "#f0c3a5", pants: "#b51f1f", skin: "#f0c3a5" },
-  };
   function drawEnemyExtras(e) {
     if (e.hp <= 0) return;
     const b = proj(e.x, 0, e.z);
@@ -1130,53 +1108,16 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       ctx.fillStyle = "#ff4b4b"; ctx.fillRect(b.x - w / 2, y, w * Math.max(0, e.hp) / e.maxHp, h);
     }
     if (e.type === "bomber") {
+      // the bomb is part of the sprite; this is the burning fuse
       const pulse = 0.5 + 0.5 * Math.sin(e.phase * 1.5);
-      ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(b.x, b.y - s * 1.12, s * 0.13, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(255," + Math.round(80 + 120 * pulse) + ",40,1)";
-      ctx.beginPath(); ctx.arc(b.x + s * 0.07, b.y - s * 1.25, s * 0.05, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgb(255," + Math.round(120 + 120 * pulse) + ",40)";
+      ctx.beginPath(); ctx.arc(b.x + s * 0.02, b.y - s * 1.27, s * (0.04 + 0.04 * pulse), 0, Math.PI * 2); ctx.fill();
     }
   }
 
   function drawPerson(x, z, scale, kind, phase, running) {
     const base = proj(x, 0, z);
-    if (!base) return;
-    const s = base.s * scale;
-    const L = LOOK[kind];
-    const h = s * 0.95;
-    const swing = running ? Math.sin(phase) * s * 0.12 : 0;
-    ctx.fillStyle = "rgba(0,0,0,0.18)";
-    ctx.beginPath(); ctx.ellipse(base.x, base.y, s * 0.26, s * 0.08, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = L.pants; ctx.lineCap = "round"; ctx.lineWidth = Math.max(1.5, s * 0.12);
-    ctx.beginPath();
-    ctx.moveTo(base.x - s * 0.07, base.y - h * 0.42); ctx.lineTo(base.x - s * 0.08 + swing, base.y - s * 0.02);
-    ctx.moveTo(base.x + s * 0.07, base.y - h * 0.42); ctx.lineTo(base.x + s * 0.08 - swing, base.y - s * 0.02);
-    ctx.stroke();
-    ctx.fillStyle = L.shirt;
-    roundRect(base.x - s * 0.17, base.y - h * 0.8, s * 0.34, h * 0.42, s * 0.08); ctx.fill();
-    ctx.strokeStyle = L.skin; ctx.lineWidth = Math.max(1.2, s * 0.09);
-    ctx.beginPath();
-    if (kind === "soldier") {
-      ctx.moveTo(base.x - s * 0.15, base.y - h * 0.72); ctx.lineTo(base.x - s * 0.02, base.y - h * 0.62);
-      ctx.moveTo(base.x + s * 0.15, base.y - h * 0.72); ctx.lineTo(base.x + s * 0.04, base.y - h * 0.6);
-      ctx.stroke();
-      ctx.fillStyle = "#2b2f36";
-      ctx.fillRect(base.x - s * 0.03, base.y - h * 0.74, s * 0.07, s * 0.22);
-    } else if (kind === "archer") {
-      ctx.moveTo(base.x - s * 0.15, base.y - h * 0.72); ctx.lineTo(base.x - s * 0.05, base.y - h * 0.6);
-      ctx.moveTo(base.x + s * 0.15, base.y - h * 0.72); ctx.lineTo(base.x + s * 0.05, base.y - h * 0.6);
-      ctx.stroke();
-      ctx.strokeStyle = "#7a4b1e"; ctx.lineWidth = Math.max(1, s * 0.05);
-      ctx.beginPath(); ctx.arc(base.x, base.y - h * 0.62, s * 0.22, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
-    } else {
-      ctx.moveTo(base.x - s * 0.15, base.y - h * 0.74); ctx.lineTo(base.x - s * 0.2, base.y - h * 0.5 - swing * 0.5);
-      ctx.moveTo(base.x + s * 0.15, base.y - h * 0.74); ctx.lineTo(base.x + s * 0.2, base.y - h * 0.5 + swing * 0.5);
-      ctx.stroke();
-    }
-    ctx.fillStyle = L.skin;
-    ctx.beginPath(); ctx.arc(base.x, base.y - h * 0.88, s * 0.12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = L.helmet;
-    ctx.beginPath(); ctx.arc(base.x, base.y - h * 0.9, s * 0.135, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
-    ctx.fillRect(base.x - s * 0.15, base.y - h * 0.9, s * 0.3, s * 0.035);
+    if (base) BBArt.person(ctx, base.x, base.y, base.s * scale, kind, phase, running);
   }
 
   function drawDead(d) {
@@ -1188,15 +1129,16 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - t / 0.7);
     ctx.translate(base.x, base.y);
-    ctx.rotate(d.dir * t * 5);
     const s = base.s * sc;
     if (d.kind === "cage") {
-      ctx.strokeStyle = "#c9a227"; ctx.lineWidth = Math.max(2, s * 0.06);
-      for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(k * s * 0.15, 0); ctx.lineTo(k * s * 0.15 + k * t * s, -s * 1.2); ctx.stroke(); }
+      ctx.strokeStyle = "#ffc93c"; ctx.lineWidth = Math.max(2, s * 0.06);
+      for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(k * s * 0.15, 0); ctx.lineTo(k * s * 0.15 + k * t * s, -s * 1.2 * (1 - t)); ctx.stroke(); }
     } else {
-      ctx.fillStyle = d.kind === "soldier" ? "#bff0e6" : "#e8e2da";
-      roundRect(-s * 0.17, -s * 0.7, s * 0.34, s * 0.5, s * 0.08); ctx.fill();
-      ctx.beginPath(); ctx.arc(0, -s * 0.82, s * 0.13, 0, Math.PI * 2); ctx.fill();
+      // tumble around the middle of the body
+      ctx.translate(0, -s * 0.5);
+      ctx.rotate(d.dir * t * 7);
+      const look = d.look || (d.kind === "boss" ? (d.elite ? "elite" : "boss") : d.kind === "soldier" ? "soldier" : "enemy");
+      BBArt.blit(ctx, look, 0, s * 0.5, s, -1, t < 0.08);
     }
     ctx.restore();
   }
@@ -1204,8 +1146,11 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function drawBullet(b) {
     const p = proj(b.x, 0.55, b.z), q = proj(b.x, 0.55, b.z - 1.2);
     if (!p || !q) return;
-    ctx.strokeStyle = b.crit ? "rgba(255,214,90,0.98)" : "rgba(220,245,255,0.95)"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(2, p.s * (b.crit ? 0.13 : 0.09));
-    ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    ctx.lineCap = "round";
+    for (const [color, width] of [[b.crit ? "rgba(255,150,30,0.55)" : "rgba(255,210,60,0.5)", b.crit ? 0.24 : 0.17], [b.crit ? "#ffe27a" : "#fffbe0", b.crit ? 0.12 : 0.075]]) {
+      ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.5, p.s * width);
+      ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    }
   }
   function drawArrow(a) {
     const sp = Math.hypot(a.vx, a.vz) || 1;
@@ -1229,80 +1174,37 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function drawFx(f) {
     const p = proj(f.x, 0.3, f.z);
     if (!p) return;
-    const k = f.t / 0.4;
-    ctx.globalAlpha = Math.max(0, 1 - k);
-    ctx.fillStyle = f.slam ? "#ff3b3b" : "#ffb347";
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * f.r * (0.4 + k), p.s * f.r * 0.35 * (0.4 + k), 0, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
+    BBArt.burst(env, f, p);
   }
 
   function drawGate(g) {
     const halves = [[-G.hw, 0, g.left, g.flashL], [0, G.hw, g.right, g.flashR]];
     for (const [x0, x1, s, fl] of halves) {
       const tone = gateTone(s);
-      const col = tone > 0 ? (s.m ? "40,200,140" : "47,170,255") : tone < 0 ? "236,52,64" : "150,155,165";
-      ctx.fillStyle = `rgba(${col},${g.used ? 0.12 : 0.28})`;
-      poly([proj(x0, 0, g.z), proj(x1, 0, g.z), proj(x1, 0, g.z + 1.6), proj(x0, 0, g.z + 1.6)]);
-      ctx.fillStyle = `rgba(${col},${g.used ? 0.15 : 0.42 + fl * 2})`;
-      poly([proj(x0, 0, g.z), proj(x1, 0, g.z), proj(x1, 1.5, g.z), proj(x0, 1.5, g.z)]);
-      const pl = proj(x0 + 0.05, 1.6, g.z), plb = proj(x0 + 0.05, 0, g.z);
-      if (pl && plb) { ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = Math.max(2, pl.s * 0.08); ctx.beginPath(); ctx.moveTo(plb.x, plb.y); ctx.lineTo(pl.x, pl.y); ctx.stroke(); }
-      if (!g.used) {
-        const c = proj((x0 + x1) / 2, 0.9, g.z);
-        if (c) label(gateLabel(s), c.x, c.y, Math.max(12, c.s * (fl > 0 ? 0.95 : 0.85)), "#fff", tone > 0 ? "#0c4f8a" : tone < 0 ? "#8a0c16" : "#444");
-      }
+      const style = tone > 0 ? (s.m ? "mult" : "add") : tone < 0 ? "bad" : "none";
+      // multipliers preview the squad size you would end up with
+      const sub = s.m && G.L ? "→ " + gateResult(s, G.count) : "";
+      BBArt.gate(env, x0, x1, g.z, { style, text: gateLabel(s), sub, used: g.used, flash: fl, time: G.time });
     }
   }
 
-  function drawObstacle(o) {
-    for (let k = 0; k < 4; k++) {
-      const p = proj(o.x, 0.25 + k * 0.42, o.z);
-      if (!p) return;
-      ctx.fillStyle = o.flash > 0 ? "#555" : (k % 2 ? "#2b2d31" : "#1f2023");
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, o.w * p.s * 0.75, p.s * 0.24, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#3d4046"; ctx.lineWidth = Math.max(1, p.s * 0.04); ctx.stroke();
-    }
-    const t = proj(o.x, 2.4, o.z);
-    if (t) {
-      const sz = Math.max(12, t.s * 0.5);
-      ctx.fillStyle = "#1b1d22"; roundRect(t.x - sz * 1.3, t.y - sz * 0.6, sz * 2.6, sz * 1.2, sz * 0.3); ctx.fill();
-      label(String(Math.ceil(o.hp)), t.x, t.y, sz, "#fff", "#1b1d22");
-    }
-  }
-
-  function drawCage(c) {
-    const b = proj(c.x, 0, c.z), t = proj(c.x, 1.7, c.z);
-    if (!b || !t) return;
-    const w = b.s * 0.8;
-    // prisoners
-    for (let k = -1; k <= 1; k++) drawPerson(c.x + k * 0.32, c.z + 0.05, 0.85, "soldier", 0, false);
-    ctx.strokeStyle = c.flash > 0 ? "#fff6c2" : "#c9a227";
-    ctx.lineWidth = Math.max(2, b.s * 0.06);
-    for (let k = 0; k <= 6; k++) {
-      const x = b.x - w + (2 * w * k) / 6;
-      ctx.beginPath(); ctx.moveTo(x, b.y); ctx.lineTo(x, t.y); ctx.stroke();
-    }
-    ctx.beginPath(); ctx.moveTo(b.x - w, t.y); ctx.lineTo(b.x + w, t.y); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(b.x - w, b.y); ctx.lineTo(b.x + w, b.y); ctx.stroke();
-    const sz = Math.max(12, t.s * 0.42);
-    label("+" + c.reward + "  " + Math.ceil(c.hp), t.x, t.y - sz, sz, "#ffe58a", "#5a4300");
-  }
+  function drawObstacle(o) { BBArt.barrier(env, o); }
+  function drawCage(c) { BBArt.cage(env, c); }
 
   function drawBoss(b) {
     const p = proj(b.x, 0, b.z);
     if (!p) return;
-    drawPerson(b.x, b.z, b.elite ? 2 : 2.8, b.elite ? "elite" : "boss", b.phase, true);
+    const look = b.elite ? "elite" : "boss", scale = b.elite ? 2 : 2.5;
+    drawPerson(b.x, b.z, scale, look, b.phase, true);
     if (b.flash > 0) {
-      ctx.globalAlpha = 0.2;
-      ctx.fillStyle = "#fff";
-      const s = p.s * (b.elite ? 2 : 2.8);
-      ctx.beginPath(); ctx.ellipse(p.x, p.y - s * 0.5, s * 0.3, s * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.45;
+      BBArt.blit(ctx, look, p.x, p.y, p.s * scale, -1, true);
       ctx.globalAlpha = 1;
     }
-    const t = proj(b.x, b.elite ? 2.5 : 3.4, b.z);
+    const t = proj(b.x, b.elite ? 2.9 : 3.8, b.z);
     if (t) {
-      const w = Math.max(60, t.s * 2.2), h = Math.max(8, t.s * 0.18);
-      ctx.fillStyle = "rgba(0,0,0,0.55)"; roundRect(t.x - w / 2, t.y, w, h, h / 2); ctx.fill();
+      const w = Math.max(70, t.s * 2.2), h = Math.max(9, t.s * 0.2);
+      ctx.fillStyle = "#1b2440"; roundRect(t.x - w / 2 - 2, t.y - 2, w + 4, h + 4, h / 2 + 2); ctx.fill();
       ctx.fillStyle = b.elite ? "#ffb000" : "#ff4b4b"; roundRect(t.x - w / 2, t.y, Math.max(h, w * Math.max(0, b.hp) / b.maxHp), h, h / 2); ctx.fill();
       label(String(Math.ceil(Math.max(0, b.hp))), t.x, t.y - h * 1.2, Math.max(14, t.s * 0.4), "#fff", b.elite ? "#7a4b00" : "#8a0c16");
     }
@@ -1679,7 +1581,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   }
 
   // test hook (lets automated checks drive the game without a screen)
-  window.__bridgeBlitz = { G, save, update, buildLevel, startLevel, act, newRun, levelClear, P };
+  window.__bridgeBlitz = { G, save, update, buildLevel, startLevel, act, newRun, levelClear, gateApply, gateBump, P };
 
   resize();
   // idle scene behind the menus
