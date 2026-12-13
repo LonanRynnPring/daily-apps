@@ -1,5 +1,6 @@
 "use strict";
-/* The 8-bit backing tracks: two square waves, a triangle bass and noise drums, all written for this game. */
+/* The 8-bit backing tracks: two square waves, a triangle bass and noise drums, all written for this game.
+   Asking for "name+" plays that area's tune faster, for guardian fights. */
 
 const SEMI = { C: 0, "C#": 1, D: 2, "D#": 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, "A#": 10, B: 11 };
 const freq = n => { const m = /^([A-G]#?)(\d)$/.exec(n); return 440 * Math.pow(2, (SEMI[m[1]] + (+m[2] + 1) * 12 - 69) / 12); };
@@ -27,13 +28,16 @@ const TRACKS = {
     ["Em", "E5 - - - B5 - - ."], ["C", "G5 - - - E6 - - ."], ["Am", "A5 - - C6 - - E6 ."], ["B", "D#6 - - - B5 - - ."],
     ["Em", "G5 - B5 - E6 - F#6 G6"], ["G", "F#6 - D6 - B5 - - ."], ["C", "E6 - - G5 - - C6 ."], ["B", "B5 - - - F#5 - D#5 ."],
     ["Am", "C6 - B5 - A5 - E5 -"], ["Em", "G5 - - - B5 - - ."], ["C", "C6 - E6 - G6 - F#6 E6"], ["B", "D#6 - - - - - . ."]] },
-  boss: { name: "Guardian", bpm: 150, lead: 0.25, drums: "k.hsk.hskkhsk.ss", arp: false, bars: [
-    ["Am", "A5 A5 E5 A5 C6 A5 E5 A5"], ["Am", "B5 B5 E5 B5 D6 B5 G#5 E5"], ["F", "C6 . A5 . F5 A5 C6 F6"], ["E", "E6 - D6 C6 B5 - G#5 ."],
-    ["Am", "A5 C6 E6 A6 E6 C6 A5 C6"], ["G", "B5 D6 G6 - D6 B5 G5 ."], ["F", "A5 C6 F6 - C6 A5 F5 A5"], ["E", "G#5 . B5 . E6 . G#6 ."]] }
+  visitor: { name: "The Pale Visitor", bpm: 146, lead: 0.25, drums: "k.hsk.hsk.hskkss", arp: true, bars: [
+    ["Em", "E5 - - - B5 - - -"], ["F", "F5 - - - C6 - - -"], ["Em", "E5 - B5 - E6 - F#6 G6"], ["F", "F6 - - E6 C6 - A5 ."],
+    ["Em", "E6 E6 . B5 E6 . G6 ."], ["C", "E6 E6 . C6 E6 . G6 ."], ["Am", "A6 - G6 E6 C6 - A5 ."], ["B", "B5 D#6 F#6 - B6 - . ."],
+    ["Gm", "G5 . A#5 . D6 . G6 -"], ["A", "A6 - E6 . C#6 - A5 ."], ["A#", "A#5 . D6 . F6 . A#6 -"], ["B", "B6 - F#6 - D#6 - B5 -"],
+    ["C", "E5 . G5 . C6 - B5 G5"], ["G", "D6 - B5 . G5 - A5 B5"], ["Am", "C6 . E6 . A6 - G6 E6"], ["B", "D#6 - - - B5 - F#5 -"]] }
 };
 const CHORDS = { C: ["C", "E", "G"], A: ["A", "C#", "E"], D: ["D", "F#", "A"], E: ["E", "G#", "B"], F: ["F", "A", "C"], G: ["G", "B", "D"], B: ["B", "D#", "F#"], "A#": ["A#", "D", "F"],
   Am: ["A", "C", "E"], Dm: ["D", "F", "A"], Em: ["E", "G", "B"], Gm: ["G", "A#", "D"] };
 
+const HURRY = 1.35;
 /** Turn a track into a flat list of sixteenth-note steps. */
 function compile(key) {
   const tr = TRACKS[key], steps = [];
@@ -114,11 +118,14 @@ function makeJukebox(ac, out) {
   return {
     set(k) {
       if (k === key) return;
-      const now = ac.currentTime;
+      const now = ac.currentTime, base = n => n && n.replace("+", "");
+      const load = n => { const t = songs[base(n)] || (songs[base(n)] = compile(base(n))); return n.endsWith("+") ? Object.assign({}, t, { step: t.step / HURRY }) : t; };
+      // same tune at a new speed: carry straight on from where it is
+      if (k && bus && base(k) === base(key)) { key = k; song = load(k); return; }
       if (bus) { const old = bus; old.gain.cancelScheduledValues(now); old.gain.setValueAtTime(old.gain.value, now); old.gain.linearRampToValueAtTime(0, now + 0.5); setTimeout(() => old.disconnect(), 900); }
       key = k; bus = null; song = null;
       if (!k) return;
-      song = songs[k] || (songs[k] = compile(k));
+      song = load(k);
       bus = ac.createGain(); bus.gain.setValueAtTime(0, now); bus.gain.linearRampToValueAtTime(1, now + 0.6); bus.connect(player.master);
       i = 0; next = now + 0.08;
     },

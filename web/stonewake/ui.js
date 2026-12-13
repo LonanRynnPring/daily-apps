@@ -367,22 +367,36 @@ function showTitle() {
     "<p>Every kill makes you a little stronger. Guardians drop weapons, and come back tougher: beat them again to add their attack once more.</p><p><b>Drag anywhere to walk</b> (or WASD / arrows). Attacks happen by themselves when you are close. Stand in a turquoise spring to heal. Step out of red circles.</p>" +
     '<button class="btn" id="go">' + (save ? "Continue (" + (save.bk || []).slice(0, 7).filter(k => k > 0).length + "/7 shards)" : "Wake up") + "</button>" +
     (save ? '<button class="btn dark" id="new">New game</button>' : "") + '<a class="home" href="../../">← All apps</a>');
-  const begin = data => { stories.length = 0; load(data); started = true; cam.x = hero.x; cam.y = hero.y; hudKey = ""; close(); if (!S.kills) say("Smash something close by", hero.x, hero.y - 90, "#fff", true); };
+  const begin = data => { duel = null; engaged = 0; stories.length = 0; load(data); started = true; cam.x = hero.x; cam.y = hero.y; hudKey = ""; close(); if (!S.kills) say("Smash something close by", hero.x, hero.y - 90, "#fff", true); };
   $("go").onclick = () => { wake(); begin(save); };
   if (save) $("new").onclick = () => { if (confirm("Start over? Your current golem will be lost.")) { wake(); begin(null); } };
 }
 function wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); jukebox = jukebox || makeJukebox(ac, ac.destination); } catch (e) { ac = null; } }
-let jukebox = null, musicOff = false, bossHeat = 0;
+let jukebox = null, musicOff = false;
+/* Fight music waits until you have traded blows for a second, and drops as soon as you leave. */
+let duel = null, engaged = 0, away = 0;
+function trackFight(dt) {
+  if (duel) {
+    const gone = duel.t > 0 || !nodes.includes(duel) || dist(duel.x, duel.y, hero.x, hero.y) - duel.r > 160; // room to dodge a slam
+    away = gone ? away + dt : 0;
+    if (away > 0.2) { duel = null; engaged = 0; }
+  } else if (hero.target && hero.target.boss && hero.target.t <= 0) {
+    engaged += dt;
+    if (engaged >= 1) { duel = hero.target; away = 0; }
+  } else engaged = Math.max(0, engaged - dt);
+}
 /** Which tune suits what is happening right now. */
 function mood() {
   if (musicOff || !started || document.hidden) return null;
-  if (bossHeat > 0) return "boss";
-  return ["birch", "mire", "frost", "cinder", "vault"][zoneAt(hero.y)];
+  const area = ["birch", "mire", "frost", "cinder", "vault"][zoneAt(hero.y)];
+  if (!duel) return area;
+  return duel.boss.id === 10 ? "visitor" : area + "+";
 }
+let beat = performance.now();
 setInterval(() => {
+  const now = performance.now(), dt = Math.min(0.2, (now - beat) / 1000); beat = now;
+  if (!paused) trackFight(dt);
   if (!jukebox) return;
-  const fighting = nodes.some(n => n.boss && n.t <= 0 && dist(n.x, n.y, hero.x, hero.y) < 240);
-  bossHeat = fighting ? 3 : Math.max(0, bossHeat - 0.06); // hang on a few seconds so it doesn't flip back and forth
   jukebox.set(mood()); jukebox.pump();
 }, 60);
 
