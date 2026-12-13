@@ -9,10 +9,11 @@ window.BBMusic = (() => {
     boss:  "0 0 x 12 0 . 1 . 0 0 x 12 3 . 1 x   0 0 x 12 0 . 6 7 . 6 x 5 3 1 x 12",
   };
   const DRUMS = {
-    menu:  { kick: "x.....x.x.......", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x.", tempo: 98 },
-    level: { kick: "x..x..x.x.x..x..", snare: "....x..o.o..x..o", hat: "xoxoxoxoxoxoxoXo", tempo: 108 },
-    boss:  { kick: "x..xx.x.x..xx.x.", snare: "....x..o....x.oo", hat: "xxxxxxXxxxxxxxXx", tempo: 118 },
+    menu:  { kick: "x.....x.x.......", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x." },
+    level: { kick: "x..x..x.x.x..x..", snare: "....x..o.o..x..o", hat: "xoxoxoxoxoxoxoXo" },
+    boss:  { kick: "x..xx.x.x..xx.x.", snare: "....x..o....x.oo", hat: "xxxxxxXxxxxxxxXx" },
   };
+  const TEMPO = 98;   // one pace everywhere; the busier drums and bass give levels their lift
   const parsed = {};
   for (const k in BASS) parsed[k] = BASS[k].trim().split(/\s+/);
 
@@ -123,16 +124,16 @@ window.BBMusic = (() => {
       if (riff[s] !== undefined) b.horn(t, c + riff[s], dur * 1.6);
     }
   }
-  const stepDur = (name) => 60 / DRUMS[name].tempo / 4;
-  const swing = (name, step) => (step % 2 ? stepDur(name) * (name === "boss" ? 0.08 : 0.18) : 0);
+  const stepDur = () => 60 / TEMPO / 4;
+  const swing = (name, step) => (step % 2 ? stepDur() * (name === "boss" ? 0.08 : 0.18) : 0);
 
   let ac = null, live = null, timer = null, track = "menu", key = 0, step = 0, next = 0, enabled = true;
   function pump() {
     if (!ac || !enabled || ac.state !== "running") return;
     if (next < ac.currentTime) next = ac.currentTime + 0.05;   // after a stall, carry on from now
     while (next < ac.currentTime + 0.2) {
-      play(live, track, key, step, next + swing(track, step), stepDur(track));
-      next += stepDur(track);
+      play(live, track, key, step, next + swing(track, step), stepDur());
+      next += stepDur();
       step++;
     }
   }
@@ -158,7 +159,7 @@ window.BBMusic = (() => {
   }
   // render a stretch of a track into an offline context
   function render(context, name, seconds) {
-    const b = band(context, context.destination), dur = stepDur(name);
+    const b = band(context, context.destination), dur = stepDur();
     for (let i = 0, t = 0.05; t < seconds - 0.3; i++, t += dur) play(b, name, 0, i, t + swing(name, i), dur);
   }
 
