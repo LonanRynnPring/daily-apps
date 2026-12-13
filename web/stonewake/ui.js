@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 const view = $("view"), g = view.getContext("2d");
 const mini = $("mini"), mg = mini.getContext("2d");
 let W = 0, H = 0, DPR = 1, scale = 1, cam = { x: 900, y: 4600 };
+let vignette = null;
 let paused = true, started = false, muted = false, stick = null, shake = 0, lastSave = 0, panelName = "";
 
 function readSave() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
@@ -83,37 +84,38 @@ function drawGround(vx0, vy0, vx1, vy1) {
   const step = 72;
   const seen = (y0, y1) => y1 > vy0 && y0 < vy1;
   // the wilds between the routes
-  for (const z of ZONES) {
-    if (!seen(z.y0, z.y1)) continue;
+  for (let zi = 0; zi < ZONES.length; zi++) {
+    const z = ZONES[zi];
+    if (!seen(z.y0 - 90, z.y1 + 90)) continue;
     g.fillStyle = z.wild; g.fillRect(-300, z.y0, WORLD.w + 600, z.y1 - z.y0);
-    for (let y = Math.max(z.y0 + 20, Math.floor(vy0 / step) * step); y < Math.min(z.y1, vy1 + step); y += step)
-      for (let x = Math.floor(vx0 / step) * step; x < vx1 + step; x += step) {
-        const h = hash(x, y), px = x + hash(y, x) * 40, py = y + h * 40;
-        poly([px - 20, py + 14, px, py - 26 - h * 14, px + 20, py + 14], z.prop);
-      }
   }
+  for (let y = Math.floor(vy0 / 56) * 56; y < vy1 + 80; y += 56)
+    for (let x = Math.floor(vx0 / 62) * 62 - 62; x < vx1 + 62; x += 62) {
+      if (y <= WORLD.top || y >= WORLD.h + 56) continue;
+      const h = hash(x, y), h2 = hash(y, x), px = x + h2 * 44 + ((y / 56) % 2) * 31, py = y + h * 34;
+      if (h > 0.86) continue;
+      stamp(g, wildSprite(zoneAt(clamp(y, WORLD.top + 1, WORLD.h - 1)), h2 < 0.45 ? 0 : h2 < 0.82 ? 1 : 2), px, py);
+    }
+  g.globalAlpha = 0.45;
+  for (const z of ZONES) if (seen(z.y0, z.y1)) { g.fillStyle = z.wild; g.fillRect(-300, z.y0, WORLD.w + 600, z.y1 - z.y0); }
+  g.globalAlpha = 1;
   if (vy0 < WORLD.top) { g.fillStyle = ZONES[4].wild; g.fillRect(-300, vy0, WORLD.w + 600, WORLD.top - vy0); }
   if (vy1 > WORLD.h) { g.fillStyle = ZONES[0].wild; g.fillRect(-300, WORLD.h, WORLD.w + 600, vy1 - WORLD.h); }
   // routes: a dark rim first, then the ground, so junctions join up cleanly
   const near = (a, b, m) => seen(Math.min(a, b) - m, Math.max(a, b) + m);
-  for (const [extra, rim] of [[9, true], [0, false]]) {
+  // routes: outline, a lighter verge, then textured ground, so junctions join up cleanly
+  for (const layer of [0, 1, 2]) {
+    const extra = [11, 7, -3][layer];
+    const paint = z => layer === 0 ? INK : layer === 1 ? tone_(ZONES[z].ground, 0.72) : groundTile(g, z, ZONES[z].ground);
     for (const p of PATHS) {
       if (!near(PT[p.a][1], PT[p.b][1], 250)) continue;
-      const z = ZONES[PT[p.b][3]];
-      strokePath(p, extra, rim ? "rgba(20,16,30,.55)" : z.ground);
+      strokePath(p, extra, paint(PT[p.b][3]));
     }
     for (const k in PT) {
       const [x, y, r, z] = PT[k];
-      if (r && seen(y - r - 10, y + r + 10)) ell(x, y, r + extra, r + extra, rim ? "rgba(20,16,30,.55)" : ZONES[z].ground);
+      if (r && seen(y - r - 14, y + r + 14)) ell(x, y, r + extra, r + extra, paint(z));
     }
   }
-  // speckles, only on walkable ground
-  for (let y = Math.floor(vy0 / step) * step; y < vy1; y += step)
-    for (let x = Math.floor(vx0 / step) * step; x < vx1; x += step) {
-      const h = hash(x, y), o = { x: x + hash(y, x) * step, y: y + h * step };
-      if (h > 0.6 || o.y <= WORLD.top || o.y >= WORLD.h) continue;
-      if (onGround(o)) ell(o.x, o.y, 4 + h * 9, 2 + h * 4, ZONES[zoneAt(o.y)].speck);
-    }
   PATHS.forEach(p => {
     if (!p.gate) return;
     const i = p.gate - 1, y = RIDGES[i], [x] = onPath(p, PT[p.a][0], y);
@@ -126,97 +128,55 @@ function drawGround(vx0, vy0, vx1, vy1) {
     }
   });
 }
-/** Is this spot on a route, ignoring locks? */
-function onGround(o) {
-  for (const k in PT) { const c = PT[k]; if (c[2] && dist(o.x, o.y, c[0], c[1]) < c[2] - 8) return true; }
-  return PATHS.some(p => dist(o.x, o.y, ...onPath(p, o.x, o.y)) < p.w - 8);
-}
-
 function drawSpring(s, t) {
-  ell(s.x, s.y + 6, 62, 40, "#4b4d63"); ell(s.x, s.y, 56, 35, "#7b7f9c"); ell(s.x, s.y, 45, 27, "#2ad1c9");
-  for (let i = 0; i < 3; i++) { const p = (t * 0.5 + i / 3) % 1; g.strokeStyle = "rgba(220,255,250," + (1 - p) + ")"; g.lineWidth = 2; g.beginPath(); g.ellipse(s.x, s.y, 45 * p, 27 * p, 0, 0, 6.2832); g.stroke(); }
-}
-
-function drawLook(look, col, x, y, t) {
-  if (look === "tree") {
-    g.fillStyle = "#6b4a32"; g.fillRect(x - 5, y - 12, 10, 22);
-    for (let i = 0; i < 3; i++) poly([x - 27 + i * 5, y - 6 - i * 15, x, y - 38 - i * 15, x + 27 - i * 5, y - 6 - i * 15], col);
-  } else if (look === "bush") {
-    ell(x - 12, y, 16, 14, col); ell(x + 12, y, 16, 14, col); ell(x, y - 12, 18, 16, col);
-    for (let i = 0; i < 5; i++) ell(x - 16 + i * 8, y - 14 + (i % 2) * 14, 3.5, 3.5, "#ffe9f3");
-  } else if (look === "rock" ) {
-    poly([x - 27, y + 10, x - 18, y - 18, x + 4, y - 27, x + 26, y - 8, x + 22, y + 12], col);
-    poly([x + 4, y - 27, x + 26, y - 8, x + 22, y + 12, x + 2, y + 2], "rgba(0,0,0,.22)");
-  } else if (look === "crystal") {
-    for (const [dx, h] of [[-14, 28], [12, 34], [0, 50]]) { poly([x + dx - 9, y + 8, x + dx - 7, y - h + 12, x + dx, y - h, x + dx + 8, y - h + 12, x + dx + 9, y + 8], col); poly([x + dx, y - h, x + dx + 8, y - h + 12, x + dx + 9, y + 8, x + dx, y + 8], "rgba(255,255,255,.28)"); }
-  } else if (look === "stump") {
-    g.fillStyle = col; g.fillRect(x - 18, y - 22, 36, 30); ell(x, y + 8, 18, 8, col); ell(x, y - 22, 18, 9, "#d9b27c"); ell(x, y - 22, 9, 4.5, "#a87d4c");
-    g.fillStyle = col; g.fillRect(x + 14, y - 8, 14, 7);
-  } else if (look === "shroom") {
-    g.fillStyle = "#eee4d0"; g.fillRect(x - 7, y - 16, 14, 26);
-    g.fillStyle = col; g.beginPath(); g.ellipse(x, y - 16, 28, 24, 0, Math.PI, 0); g.fill();
-    ell(x - 11, y - 27, 5, 4, "#fff"); ell(x + 9, y - 22, 4, 3, "#fff"); ell(x + 1, y - 34, 3, 2.5, "#fff");
-  } else if (look === "beast") {
-    const bob = Math.sin(t * 7 + x) * 2;
-    ell(x, y - 8 + bob, 22, 17, col); ell(x, y - 24 + bob, 14, 12, col);
-    poly([x - 13, y - 30 + bob, x - 16, y - 46 + bob, x - 4, y - 35 + bob], col); poly([x + 13, y - 30 + bob, x + 16, y - 46 + bob, x + 4, y - 35 + bob], col);
-    ell(x - 5, y - 25 + bob, 3, 3, "#161622"); ell(x + 5, y - 25 + bob, 3, 3, "#161622");
-    ell(x - 11, y + 8, 6, 4, "#2a2430"); ell(x + 11, y + 8, 6, 4, "#2a2430");
-  }
+  stamp(g, springSprite(), s.x, s.y);
+  for (let i = 0; i < 3; i++) { const p = (t * 0.5 + i / 3) % 1; g.strokeStyle = "rgba(235,255,252," + (1 - p) * 0.8 + ")"; g.lineWidth = 2; g.beginPath(); g.ellipse(s.x, s.y, 44 * p, 26 * p, 0, 0, 6.2832); g.stroke(); }
+  for (let i = 0; i < 4; i++) { const p = (t * 0.7 + i / 4) % 1; ell(s.x - 24 + i * 16, s.y - p * 34, 2.5 * (1 - p), 2.5 * (1 - p), "#dffff8"); }
 }
 
 function drawBoss(n, t) {
-  const r = n.r, x = n.x, y = n.y + Math.sin(t * 2.5) * 3;
-  ell(x - r * 0.8, y - r * 0.1, r * 0.34, r * 0.42, n.k.col); ell(x + r * 0.8, y - r * 0.1, r * 0.34, r * 0.42, n.k.col);
-  ell(x, y - r * 0.35, r * 0.8, r * 0.85, n.k.col); ell(x, y - r * 0.15, r * 0.5, r * 0.5, "rgba(0,0,0,.2)");
-  for (const s of [-1, 1]) poly([x + s * r * 0.35, y - r, x + s * r * 0.95, y - r * 1.7, x + s * r * 0.68, y - r * 0.75], "#efe6cf");
-  ell(x - r * 0.25, y - r * 0.6, r * 0.12, r * 0.09, "#ffef7a"); ell(x + r * 0.25, y - r * 0.6, r * 0.12, r * 0.09, "#ffef7a");
+  const id = n.boss.id, floating = id === 8 || id === 9 || id === 10;
+  const breathe = Math.sin(t * 2.4 + id);
+  stamp(g, bossSprite(id), n.x, n.y + (floating ? breathe * 6 - 8 : 0) + 8, hero.x < n.x && id === 3, 1 - (n.hit > 0 ? 0.06 : 0) + breathe * 0.012, 1 - breathe * 0.02 + (n.hit > 0 ? 0.05 : 0));
 }
 
 /** The hero: a mossy stone golem with a glowing heart. */
 function drawHero(t) {
-  const x = hero.x, y = hero.y, f = hero.face, walk = hero.moving ? Math.sin(t * 11) * 5 : 0;
+  const x = hero.x, y = hero.y, f = hero.face, step_ = hero.moving ? Math.sin(t * 12) : 0, bob = hero.moving ? Math.abs(step_) * -3 : Math.sin(t * 2.2) * -1;
   const fx0 = Math.cos(f), fy0 = Math.sin(f);
-  const body = hero.hurt > 0 ? "#e8b4b4" : "#8c97ad";
-  ell(x, y + 14, 28, 12, "rgba(0,0,0,.28)");
-  ell(x - 11, y + 11 + walk, 9, 7, "#5d667c"); ell(x + 11, y + 11 - walk, 9, 7, "#5d667c");
-  poly([x - 23, y - 4, x - 17, y - 27, x + 1, y - 33, x + 20, y - 25, x + 24, y - 2, x + 11, y + 10, x - 13, y + 9], body);
-  poly([x + 1, y - 33, x + 20, y - 25, x + 24, y - 2, x + 11, y + 10, x + 5, y - 10], "rgba(0,0,0,.16)");
-  poly([x - 24, y - 14, x - 19, y - 30, x - 4, y - 34, x - 8, y - 22], "#6f9a45");
-  const pulse = 5 + Math.sin(t * 4) * 1.2;
-  if (fy0 > -0.5) { ell(x + fx0 * 7, y - 7, pulse + 3, pulse + 3, "rgba(79,240,216,.35)"); poly([x + fx0 * 7, y - 14, x + fx0 * 7 + 5, y - 7, x + fx0 * 7, y, x + fx0 * 7 - 5, y - 7], "#4ff0d8"); }
-  const hx = x + fx0 * 5, hy = y - 33 + fy0 * 3;
-  ell(hx, hy, 11, 10, "#a9b3c6");
-  if (fy0 > -0.6) { ell(hx + fx0 * 4 - 4, hy + 1, 2.2, 2.2, "#4ff0d8"); ell(hx + fx0 * 4 + 4, hy + 1, 2.2, 2.2, "#4ff0d8"); }
-  // fists and weapons
-  const active = S.equip.length;
-  S.equip.forEach((id, i) => {
+  const view = Math.abs(fx0) > 0.72 ? "side" : fy0 < 0 ? "back" : "front", flip = view === "side" && fx0 < 0;
+  ell(x, y + 14, 31, 13, "rgba(0,0,0,.34)");
+  g.strokeStyle = "rgba(99,255,226,.5)"; g.lineWidth = 2.5; g.beginPath(); g.ellipse(x, y + 13, 33, 15, 0, 0, 6.2832); g.stroke();
+  for (const s of [-1, 1]) { const fy = y + 11 + Math.max(0, s * step_) * -6; ell(x + s * 11, fy, 10.5, 8.5, INK); ell(x + s * 11, fy, 8.5, 6.5, "#69748f"); ell(x + s * 10, fy - 2, 4, 2.5, "#97a3bd"); }
+  const arms = () => S.equip.map((id, i) => {
     const w = WEAPONS[id], side = i % 2 ? 1 : -1, back = i > 1 ? -0.9 : 0;
     const prog = hero.target ? 1 - clamp((hero.swing[id] || 0) / w.cd, 0, 1) : 0.6;
     const swing = hero.target && prog < 0.25 ? (0.25 - prog) * 7 : 0;
-    const a = f + side * (1.15 - swing + back);
-    const px = x + Math.cos(a) * 27, py = y - 10 + Math.sin(a) * 20;
-    ell(px, py, 7.5, 7.5, "#7a849b");
-    weaponShape(g, id, px, py, f + side * (0.35 - swing), 20 + w.z * 2);
+    const a = f + side * (1.2 - swing + back);
+    return { id, w, px: x + Math.cos(a) * 34, py: y - 10 + bob + Math.sin(a) * 22, aim: f + side * (0.35 - swing) };
   });
-  if (!active) return;
+  const list = arms(), arm = h => { weaponShape(g, h.id, h.px, h.py, h.aim); ell(h.px, h.py, 8.5, 8.5, INK); ell(h.px, h.py, 6.6, 6.6, "#8894ae"); ell(h.px - 2, h.py - 2, 2.6, 2.6, "#bcc6da"); };
+  list.filter(h => h.py < y - 10).forEach(arm);
+  if (hero.hurt > 0) g.globalAlpha = 0.55;
+  stamp(g, golemSprite(view), x, y + 7 + bob, false, (flip ? -1 : 1) * 1.2, 1.2);
+  g.globalAlpha = 1;
+  if (view !== "back") {
+    const cx = x + (view === "side" ? fx0 * 11 : fx0 * 6), cy = y - 8 + bob, pulse = 5 + Math.sin(t * 4) * 1.2;
+    ell(cx, cy, pulse + 6, pulse + 6, "rgba(79,240,216,.16)"); ell(cx, cy, pulse + 2, pulse + 2, "rgba(79,240,216,.3)");
+    poly([cx, cy - 7, cx + 5.5, cy, cx, cy + 7, cx - 5.5, cy], "#4ff0d8"); poly([cx, cy - 4, cx + 2, cy - 1, cx, cy + 1, cx - 3, cy - 1], "#eafffb");
+  }
+  list.filter(h => h.py >= y - 10).forEach(arm);
 }
 
-function weaponShape(c, id, x, y, a, len) {
-  const w = WEAPONS[id], tint = ["#c9ccd4", "#8fe0b0", "#aee6ff", "#ff9a5c", "#f4c8ff"][w.z];
-  c.save(); c.translate(x, y); c.rotate(a);
-  c.fillStyle = "#7a5134"; c.fillRect(-4, -2.5, len, 5);
-  c.fillStyle = tint; c.strokeStyle = "#1c2233"; c.lineWidth = 1.5; c.beginPath();
-  if (w.t === "cleave") { c.moveTo(len - 9, -3); c.quadraticCurveTo(len + 6, -18, len + 9, -2); c.lineTo(len - 2, 3); }
-  else if (w.t === "pierce") { c.moveTo(len - 5, -6); c.lineTo(len + 14, 0); c.lineTo(len - 5, 6); }
-  else { c.rect(len - 7, -10, 14, 20); }
-  c.closePath(); c.fill(); c.stroke(); c.restore();
+function weaponShape(c, id, x, y, a) {
+  const w = WEAPONS[id], s = weaponSprite(id, w.t, w.z);
+  c.save(); c.translate(x, y); c.rotate(a); c.drawImage(s.c, -s.x, -s.y, s.w, s.h); c.restore();
 }
 const iconCache = {};
 function weaponIcon(id) {
   if (!iconCache[id]) {
-    const c = document.createElement("canvas"); c.width = c.height = 84;
-    const x = c.getContext("2d"); x.scale(2, 2); weaponShape(x, id, 10, 32, -Math.PI / 4, 24);
+    const c = document.createElement("canvas"); c.width = c.height = 126;
+    const x = c.getContext("2d"); x.scale(3, 3); x.translate(21, 21); x.scale(1.25, 1.25); x.translate(-21, -21); weaponShape(x, id, 10, 32, -Math.PI / 4);
     iconCache[id] = c.toDataURL();
   }
   return '<svg viewBox="0 0 42 42" aria-hidden="true"><image href="' + iconCache[id] + '" width="42" height="42"/></svg>';
@@ -239,12 +199,14 @@ function drawNode(n, t) {
     if (n.boss) label(n.boss.n + " returns in " + Math.ceil(n.t) + "s", n.x, n.y - 20, 13, "#ffc94a");
     return;
   }
-  ell(n.x, n.y + 10, n.r + 4, n.r * 0.45, "rgba(0,0,0,.22)");
+  ell(n.x, n.y + 11, n.boss ? n.r * 1.25 : n.r + 3, n.r * 0.42, "rgba(0,0,0,.25)");
   const wob = n.hit > 0 ? Math.sin(n.hit * 90) * 3 : 0;
-  g.save(); g.translate(wob, 0);
-  if (n.boss) drawBoss(n, t); else drawLook(n.k.look, n.k.col, n.x, n.y, t);
-  g.restore();
-  const top = n.y - (n.boss ? n.r * 1.8 + 10 : n.k.look === "tree" ? 72 : 56);
+  if (n.boss) { g.save(); g.translate(wob, 0); drawBoss(n, t); g.restore(); }
+  else {
+    const alive = n.k.enemy, breathe = alive ? Math.sin(t * 6 + n.x) : Math.sin(t * 1.3 + n.x) * 0.3;
+    stamp(g, foeSprite(n.kind, n.k.look, n.k.col), n.x + wob, n.y + (n.kind === "moth" || n.kind === "imp" ? breathe * 4 - 6 : 0), alive && hero.x < n.x, 1 - breathe * 0.02, 1 + breathe * 0.035);
+  }
+  const top = n.y - (n.boss ? 118 : n.k.look === "tree" ? 74 : 58);
   const k = n.k, d = dist(n.x, n.y, hero.x, hero.y), near = d < 230;
   if (n.boss) {
     const w = WEAPONS[n.boss.weapon];
@@ -277,7 +239,7 @@ function draw(t, dt) {
   g.fillStyle = "#1c2233"; g.fillRect(0, 0, W, H);
   g.setTransform(DPR * scale, 0, 0, DPR * scale, DPR * (W / 2 - cam.x * scale + sx), DPR * (H / 2 - cam.y * scale + sx));
   const vx0 = cam.x - W / scale / 2, vx1 = cam.x + W / scale / 2, vy0 = cam.y - H / scale / 2, vy1 = cam.y + H / scale / 2;
-  const vis = o => o.x > vx0 - 120 && o.x < vx1 + 120 && o.y > vy0 - 100 && o.y < vy1 + 200;
+  const vis = o => o.x > vx0 - 130 && o.x < vx1 + 130 && o.y > vy0 - 100 && o.y < vy1 + 200;
   drawGround(vx0, vy0, vx1, vy1);
   SPRINGS.forEach(s => { if (vis(s)) drawSpring(s, t); });
   for (const n of nodes) if (n.boss && n.wind > 0) {
@@ -286,16 +248,15 @@ function draw(t, dt) {
   }
   const list = [];
   for (const c of chests) if (c.t <= 0 && vis(c)) list.push([c.y, () => {
-    const b = Math.sin(t * 3 + c.x) * 2;
-    ell(c.x, c.y + 12, 20, 7, "rgba(0,0,0,.25)"); g.fillStyle = "#a8632e"; g.fillRect(c.x - 17, c.y - 10 + b, 34, 20);
-    g.fillStyle = "#c98240"; g.beginPath(); g.ellipse(c.x, c.y - 10 + b, 17, 10, 0, Math.PI, 0); g.fill();
-    g.fillStyle = "#ffc94a"; g.fillRect(c.x - 17, c.y - 11 + b, 34, 4); g.fillRect(c.x - 4, c.y - 10 + b, 8, 10);
+    ell(c.x, c.y + 13, 21, 8, "rgba(0,0,0,.28)");
+    stamp(g, chestSprite(), c.x, c.y + Math.sin(t * 3 + c.x) * 2);
+    const p = (t * 0.8 + c.x * 0.01) % 1; if (p < 0.5) { const s = Math.sin(p * 6.2832) * 6; poly([c.x + 12, c.y - 16 - s, c.x + 14, c.y - 18, c.x + 12 + s, c.y - 16, c.x + 14, c.y - 14, c.x + 12, c.y - 16 + s, c.x + 10, c.y - 14, c.x + 12 - s, c.y - 16, c.x + 10, c.y - 18], "#fff8cf"); }
   }]);
   for (const n of nodes) if (vis(n)) list.push([n.y, () => drawNode(n, t)]);
   list.push([hero.y, () => drawHero(t)]);
   list.sort((a, b) => a[0] - b[0]);
   for (const it of list) it[1]();
-  bar(hero.x, hero.y - 62, 58, hero.hp / S.maxHp, "#45d16a", short(Math.ceil(hero.hp)));
+  bar(hero.x, hero.y - 72, 58, hero.hp / S.maxHp, "#45d16a", short(Math.ceil(hero.hp)));
   for (const f of fx) {
     const p = f.t / f.life;
     g.globalAlpha = 1 - p * p;
@@ -313,6 +274,13 @@ function draw(t, dt) {
   }
   // joystick
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawWeather(g, zoneAt(hero.y), t, W, H, cam.x * scale, cam.y * scale);
+  if (!vignette || vignette.W !== W || vignette.H !== H) {
+    const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
+    v.addColorStop(0, "rgba(10,8,24,0)"); v.addColorStop(1, "rgba(10,8,24,.38)");
+    vignette = { W, H, v };
+  }
+  g.fillStyle = vignette.v; g.fillRect(0, 0, W, H);
   if (started && hero.hp < S.maxHp * 0.3) { // red edges when close to crumbling
     const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.65);
     v.addColorStop(0, "rgba(220,30,40,0)"); v.addColorStop(1, "rgba(220,30,40," + (0.4 + Math.sin(t * 6) * 0.12) + ")");
@@ -403,7 +371,20 @@ function showTitle() {
   $("go").onclick = () => { wake(); begin(save); };
   if (save) $("new").onclick = () => { if (confirm("Start over? Your current golem will be lost.")) { wake(); begin(null); } };
 }
-function wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { ac = null; } }
+function wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); jukebox = jukebox || makeJukebox(ac, ac.destination); } catch (e) { ac = null; } }
+let jukebox = null, musicOff = false, bossHeat = 0;
+/** Which tune suits what is happening right now. */
+function mood() {
+  if (musicOff || !started || document.hidden) return null;
+  if (bossHeat > 0) return "boss";
+  return ["birch", "mire", "frost", "cinder", "vault"][zoneAt(hero.y)];
+}
+setInterval(() => {
+  if (!jukebox) return;
+  const fighting = nodes.some(n => n.boss && n.t <= 0 && dist(n.x, n.y, hero.x, hero.y) < 240);
+  bossHeat = fighting ? 3 : Math.max(0, bossHeat - 0.06); // hang on a few seconds so it doesn't flip back and forth
+  jukebox.set(mood()); jukebox.pump();
+}, 60);
 
 let picked = null;
 function showBag() {
@@ -467,7 +448,8 @@ function showMap() {
 
 function showMenu() {
   open("menu", header("Paused") + "<p>Each creature and plant is weak to one damage type (1.6× damage) and tough against another (0.6×). Carry a mix.</p>" +
-    '<button class="btn dark" id="journal">Memories (' + memories().length + ')</button><button class="btn dark" id="snd">Sound: ' + (muted ? "off" : "on") + '</button><button class="btn dark" id="title">Title screen</button>');
+    '<button class="btn dark" id="journal">Memories (' + memories().length + ')</button><button class="btn dark" id="mus">Music: ' + (musicOff ? "off" : "on") + '</button><button class="btn dark" id="snd">Sound effects: ' + (muted ? "off" : "on") + '</button><button class="btn dark" id="title">Title screen</button>');
+  $("mus").onclick = () => { musicOff = !musicOff; try { localStorage.setItem(KEY + "-nomusic", musicOff ? "1" : ""); } catch (e) { /* private mode */ } wake(); showMenu(); };
   $("snd").onclick = () => { muted = !muted; try { localStorage.setItem(KEY + "-muted", muted ? "1" : ""); } catch (e) { /* private mode */ } showMenu(); };
   $("title").onclick = () => { writeSave(); showTitle(); };
   $("journal").onclick = showJournal;
@@ -515,7 +497,7 @@ const release = e => { if (stick && e.pointerId === stick.id) { stick = null; in
 view.addEventListener("pointerup", release);
 view.addEventListener("pointercancel", release);
 view.addEventListener("contextmenu", e => e.preventDefault());
-document.addEventListener("visibilitychange", () => { if (document.hidden) { writeSave(); if (started && !paused) showMenu(); } });
+document.addEventListener("visibilitychange", () => { if (ac) { if (document.hidden) ac.suspend(); else ac.resume().catch(() => {}); } if (document.hidden) { writeSave(); if (started && !paused) showMenu(); } });
 window.addEventListener("pagehide", writeSave);
 
 // ---------------------------------------------------------------- loop
@@ -531,7 +513,7 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-try { muted = !!localStorage.getItem(KEY + "-muted"); } catch (e) { /* private mode */ }
+try { musicOff = !!localStorage.getItem(KEY + "-nomusic"); muted = !!localStorage.getItem(KEY + "-muted"); } catch (e) { /* private mode */ }
 resize();
 load(null);
 showTitle();

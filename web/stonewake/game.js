@@ -280,7 +280,7 @@ function load(data) {
   S = data && data.v === 2 ? Object.assign(base, data, { atk: Object.assign(base.atk, data.atk) }) : base;
   buildWorld();
   addBosses();
-  hero = { x: S.x, y: S.y, r: 22, hp: clamp(S.hp || S.maxHp, 1, S.maxHp), face: -Math.PI / 2, swing: {}, moving: false, hurt: 0, lastHurt: 9 };
+  hero = { x: S.x, y: S.y, r: 22, hp: clamp(S.hp || S.maxHp, 1, S.maxHp), face: Math.PI / 2, swing: {}, moving: false, hurt: 0, lastHurt: 9 };
   if (Array.isArray(S.chestT)) chests.forEach((c, i) => { c.t = S.chestT[i] || 0; });
   autoEquip();
   fx = []; events = [];
