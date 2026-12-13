@@ -5,6 +5,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.media.AudioManager;
 import android.os.Bundle;
 
 public class MainActivity extends Activity implements SensorEventListener {
@@ -15,10 +16,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        view = new MazeView(this);
-        setContentView(view);
         sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
         accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        view = new MazeView(this, accelerometer != null);
+        setContentView(view);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
     }
 
     @Override
@@ -34,12 +36,26 @@ public class MainActivity extends Activity implements SensorEventListener {
     protected void onPause() {
         super.onPause();
         sensors.unregisterListener(this);
+        view.pause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        view.release();
+        super.onDestroy();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (!view.back()) {
+            super.onBackPressed();
+        }
     }
 
     @Override
     public void onSensorChanged(SensorEvent event) {
-        // Phone held in portrait: tilting right edge down gives negative x, top edge down gives negative y.
-        view.setTilt(-event.values[0], event.values[1]);
+        view.setGravity(event.values[0], event.values[1], event.values[2]);
     }
 
     @Override
