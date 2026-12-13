@@ -102,6 +102,17 @@ canvas { display: block; width: 100%; height: 100%; }
 #hero { width: 100%; height: auto; margin: -6px 0 -4px; }
 .screen { background: linear-gradient(rgba(16,22,58,.82), rgba(10,18,36,.72)); }
 .vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, rgba(10,10,40,0) 55%, rgba(10,10,40,.34) 100%); }
+.ability { position: fixed; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px); z-index: 6; width: 82px; height: 82px; border-radius: 50%; border: 3px solid var(--shadow); padding: 0; cursor: pointer; color: #fff; font: 400 13px var(--font-game); text-shadow: 0 2px 0 var(--shadow); box-shadow: 0 4px 0 var(--shadow); touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle, #2b3560 56%, transparent 58%), conic-gradient(#ffd23f calc(var(--p, 0) * 1turn), #59627a 0); }
+.ability .ico { width: 40px; height: 40px; }
+.ability small { font-size: 11px; line-height: 1; }
+.ability.ready { background: radial-gradient(circle, #e8741a 56%, transparent 58%), conic-gradient(#fff3a6 1turn, #fff3a6 0); animation: ready 0.9s ease-in-out infinite; }
+@keyframes ready { 50% { transform: scale(1.08); } }
+.toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 74px); transform: translateX(-50%); z-index: 20; width: min(340px, 92%); background: linear-gradient(#ffe487, #ffb629); color: var(--shadow); border: 3px solid var(--shadow); border-radius: 16px; box-shadow: 0 5px 0 var(--shadow); padding: 8px 12px; font: 700 13px var(--font-ui); display: flex; gap: 10px; align-items: center; pointer-events: none; }
+.toast .ico { width: 40px; height: 40px; }
+.toast b { display: block; font: 400 18px var(--font-game); }
+.meter { height: 8px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; margin-top: 4px; }
+.meter i { display: block; height: 100%; background: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .ability.ready { animation: none; } }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 </style>
 </head>
@@ -119,11 +130,15 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 </div>
 <div class="perkbar" id="perkbar"></div>
 <div class="hint" id="hint" hidden><span class="hand">👆</span>Drag to steer</div>
+<button class="ability" id="ability" hidden><span id="abIcon"></span><small id="abName"></small></button>
+<div class="toast" id="toast" hidden></div>
 <div class="screen" id="screen" hidden></div>
 
-<script src="art.js?v=5"></script>
-<script src="scene.js?v=5"></script>
-<script src="icons.js?v=5"></script>
+<script src="art.js?v=6"></script>
+<script src="bosses.js?v=6"></script>
+<script src="extra.js?v=6"></script>
+<script src="scene.js?v=6"></script>
+<script src="icons.js?v=6"></script>
 <script>
 (() => {
   "use strict";
@@ -161,6 +176,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     overclock: { name: "Overclock",    icon: "🔥", r: 2, max: 3, desc: "+40% fire rate and +20% damage.", locked: true },
     lucky:   { name: "Lucky Charm",    icon: "🍀", r: 2, max: 1, desc: "See 4 cards in every draft and get 15% off in the shop.", locked: true },
   };
+  // perks earned through lifetime achievements
+  for (const id in BBExtra.PERKS) PERKS[id] = Object.assign({ locked: true, ach: true }, BBExtra.PERKS[id]);
   const PERK_UNLOCK_COST = { pierce: 4, crit: 4, medic: 6, recruit: 6, wind: 8, clone: 8, rockets: 10, overclock: 12, lucky: 12 };
 
   const SQUADS = {
@@ -200,7 +217,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   const META_KEY = "bridge-blitz-meta-v2";
   const save = {
     medals: 0, unlocked: {}, upg: { vet: 0, chest: 0, reroll: 0, scout: 0 }, squads: { rookies: true },
-    stats: { runs: 0, wins: 0, bestAnte: 0, bestEndless: 0, bosses: 0, kills: 0, levels: 0, medalsEarned: 0 },
+    stats: { runs: 0, wins: 0, bestAnte: 0, bestEndless: 0, bosses: 0, kills: 0, levels: 0, medalsEarned: 0, goldSpent: 0, rerolls: 0, badGates: 0, blocks: 0, smashed: 0, abilities: 0, forks: 0, gained: 0 },
     muted: false, run: null, migrated: 0,
   };
   let hadMeta = false;
@@ -213,7 +230,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       save.unlocked = Object.assign({}, s.unlocked || {});
       save.upg = Object.assign({ vet: 0, chest: 0, reroll: 0, scout: 0 }, s.upg || {});
       save.squads = Object.assign({ rookies: true }, s.squads || {});
-      save.stats = Object.assign({ runs: 0, wins: 0, bestAnte: 0, bestEndless: 0, bosses: 0, kills: 0, levels: 0, medalsEarned: 0 }, s.stats || {});
+      save.stats = Object.assign({ runs: 0, wins: 0, bestAnte: 0, bestEndless: 0, bosses: 0, kills: 0, levels: 0, medalsEarned: 0, goldSpent: 0, rerolls: 0, badGates: 0, blocks: 0, smashed: 0, abilities: 0, forks: 0, gained: 0 }, s.stats || {});
     }
   } catch (e) {}
   if (!hadMeta) {
@@ -236,8 +253,11 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   // derived stats
   const squadDef = () => SQUADS[(save.run && save.run.squad) || "rookies"] || SQUADS.rookies;
-  const fireInterval = () => 0.34 / ((1 + 0.15 * P("rapid") + 0.4 * P("overclock")) * (squadDef().fire || 1));
-  const damage = () => (1 + 0.25 * P("heavy")) * (1 + 0.2 * P("overclock"));
+  const fireInterval = () => 0.34 / ((1 + 0.15 * P("rapid") + 0.4 * P("overclock") + (G.adrenT > 0 ? 0.5 * P("adrenaline") : 0)) * (squadDef().fire || 1) * (G.stormT > 0 ? 2.5 : 1));
+  const damage = () => (1 + 0.25 * P("heavy")) * (1 + 0.2 * P("overclock"))
+    * (P("goldrounds") ? 1 + P("goldrounds") * Math.min(0.4, save.run.gold / 500) : 1)
+    * (P("trophy") ? 1 + 0.1 * P("trophy") * save.run.bosses : 1)
+    * (G.grudgeT > 0 ? 1 + 0.6 * P("grudge") : 1);
   const bigMult = () => 1 + 0.5 * P("exec");
   const goldMult = () => 1 + 0.15 * P("bounty");
   // Later antes have far more enemies, so each reward shrinks to keep income nearly flat.
@@ -246,7 +266,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   // shop prices and rerolls climb faster than income does
   const priceScale = (ante) => 1 + 0.3 * (ante - 1);
   const gateMult = () => 1 + 0.3 * P("tuner");
-  const critChance = () => Math.min(0.5, 0.12 * P("crit"));
+  const critChance = () => Math.min(0.6, 0.12 * P("crit") + 0.08 * P("loaded"));
   const startCount = () => Math.max(1, 1 + 2 * P("reinf") + save.upg.vet + (squadDef().start || 0));
 
   // ================================================================ random
@@ -287,7 +307,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   }
 
   // enemy health is exponential in difficulty, gentler after the opening
-  const growth = (d) => Math.pow(1.27, Math.min(d, 2) - 1) * Math.pow(1.22, Math.max(0, d - 2));
+  const growth = (d) => Math.pow(1.27, Math.min(d, 2) - 1) * Math.pow(1.245, Math.max(0, d - 2));
   // ================================================================ level generation
   function buildLevel(run) {
     const ante = run.ante, lvl = run.lvl;
@@ -296,7 +316,11 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     seed = (run.seed + ante * 1009 + lvl * 97) >>> 0;
     const d = difficulty(ante, lvl);
     const ev = [];
-    const len = 120 + Math.min(d, 14) * 6 + (lvl === 2 ? 15 : 0);
+    const len = 120 + Math.min(d, 14) * 6 + (lvl === 2 ? 15 : 0) + (lvl === (run.seed + ante) % 2 ? 24 : 0);
+    // most patrols and assaults split the bridge once, about half way
+    // one split per ante: the seed decides whether it is in the patrol or the assault
+    let forkAt = lvl === (run.seed + ante) % 2 ? 55 + rnd() * 20 : Infinity;
+    let tradeLeft = 1;
     const templates = [
       ["gate", "wave", "cage", "wave", "gate", "obstacle", "wave", "gate", "wave"],
       ["wave", "gate", "wave", "archers", "gate", "wave", "obstacle", "wave", "gate"],
@@ -313,6 +337,12 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     let z = 24, i = 0, firstGate = true;
     if (pattern[0] !== "gate") pattern.unshift("gate");
     while (z < len - 18) {
+      if (z >= forkAt) {
+        ev.push({ kind: "fork", z: z + 2, side: rnd() < 0.5 ? -1 : 1, hp: (90 + d * 110) * grow, reward: 2 + Math.floor(d * 0.5) });
+        forkAt = Infinity;
+        z += BBExtra.FORK_LEN + 8;
+        continue;
+      }
       let kind = pattern[i % pattern.length];
       if (kind === "archers" && d < 1.6 && !has("snipers")) kind = "wave";
       if (kind === "wave") {
@@ -333,6 +363,13 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
           good = { m: true, v: 2, cap: roll < 0.6 ? 2 : roll < 0.93 ? 3 : 5 };
         }
         if (multi && divLeft > 0 && rnd() < 0.08) { divLeft--; bad = { m: true, v: 0.5, cap: 2 }; }
+        // a trade: a strong upside with a catch, next to a small safe bonus
+        if (tradeLeft > 0 && i > 1 && rnd() < 0.2) {
+          tradeLeft--;
+          const t = ["rush", "blood", "fortify"][Math.floor(rnd() * 3)];
+          bad = { m: false, trade: t, v: t === "rush" ? 9 + Math.round(d * 2) : t === "blood" ? -(3 + Math.round(d)) : 0, gold: 45 };
+          good = { m: false, v: rint(1, 3) + Math.floor(d / 3) };
+        }
         const leftBad = rnd() < 0.5;
         ev.push({ kind, z, left: leftBad ? bad : good, right: leftBad ? good : bad });
         z += 15;
@@ -347,7 +384,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     }
     const endZ = Math.max(z + 10, len);
     if (lvl === 1) ev.push({ kind: "boss", z: endZ, hp: (35 + d * 22) * grow * (has("armored") ? 1.3 : 1), elite: true });
-    if (lvl === 2) ev.push({ kind: "boss", z: endZ, hp: (70 + d * 36) * grow * (has("armored") ? 1.4 : 1), elite: false });
+    if (lvl === 2) {
+      const boss = BBBoss.kindFor(run);
+      ev.push({ kind: "boss", z: endZ, boss, hp: (70 + d * 36) * grow * (has("armored") ? 1.4 : 1) * BBBoss.DEFS[boss].hp, elite: false });
+    }
     return { ante, lvl, d, mods, events: ev, length: endZ, type: lvl };
   }
 
@@ -360,6 +400,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     boss: null, bullets: [], pops: [], dead: [],
     fireClock: 0, rocketClock: 0, medicClock: 0, earned: 0, goldBank: 0, kills: 0, time: 0, lt: 0, bossKillClock: 0, shake: 0,
     clearing: false,
+    fork: null, charge: 0, stormT: 0, adrenT: 0, grudgeT: 0, bursting: false,
   };
 
   function resetWorld() {
@@ -369,6 +410,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     G.boss = null; G.bullets = []; G.pops = []; G.dead = [];
     BBScene.reset();
     G.fireClock = 0; G.rocketClock = 0; G.medicClock = 0; G.earned = 0; G.goldBank = 0; G.kills = 0; G.lt = 0; G.bossKillClock = 0; G.clearing = false;
+    G.fork = null; G.charge = 0; G.stormT = 0; G.adrenT = 0; G.grudgeT = 0; G.bursting = false;
   }
 
   function startLevel() {
@@ -388,7 +430,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     spawnUpTo(G.far);
     G.mode = "play";
     hideScreen();
-    BBScene.banner(run.lvl === 2 ? "BOSS FIGHT" : run.lvl === 1 ? "ASSAULT" : "PATROL", (run.ante > ANTES ? "Endless ante " : "Ante ") + run.ante + (G.L.mods.length ? " · " + G.L.mods.map((m) => MODS[m].name).join(" + ") : ""), run.lvl === 2 ? "#c2283c" : run.lvl === 1 ? "#d97b12" : "#2b7be0");
+    BBScene.banner(run.lvl === 2 ? BBBoss.DEFS[BBBoss.kindFor(run)].name.toUpperCase() : run.lvl === 1 ? "ASSAULT" : "PATROL", (run.ante > ANTES ? "Endless ante " : "Ante ") + run.ante + (G.L.mods.length ? " · " + G.L.mods.map((m) => MODS[m].name).join(" + ") : ""), run.lvl === 2 ? "#c2283c" : run.lvl === 1 ? "#d97b12" : "#2b7be0");
     $("hint").hidden = !(run.ante === 1 && run.lvl === 0);
     if (!$("hint").hidden) setTimeout(() => { $("hint").hidden = true; }, 3500);
     refreshHud();
@@ -444,8 +486,11 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
         G.obstacles.push({ z, x: e.side * hw * 0.5, w: hw * 0.5, hp: e.hp, maxHp: e.hp, flash: 0 });
       } else if (e.kind === "cage") {
         G.cages.push({ z, x: e.x * hw, hp: e.hp, maxHp: e.hp, reward: e.reward, flash: 0, open: false });
+      } else if (e.kind === "fork") {
+        G.fork = { z, side: e.side, lock: 0, guard: { x: e.side * hw * 0.5, z: z + BBExtra.GUARD_AT, hp: e.hp, maxHp: e.hp, flash: 0 } };
+        G.cages.push({ z: z + 13, x: -e.side * hw * 0.5, hp: e.hp * 0.12, maxHp: e.hp * 0.12, reward: e.reward, flash: 0, open: false });
       } else if (e.kind === "boss") {
-        G.boss = { z, x: 0, hp: e.hp, maxHp: e.hp, flash: 0, phase: 0, elite: e.elite, slamClock: 0, slam: null, summoned: false };
+        G.boss = e.elite ? { z, x: 0, hp: e.hp, maxHp: e.hp, flash: 0, phase: 0, elite: true, other: null } : BBBoss.create(e.boss, z, e.hp);
       }
     }
   }
@@ -463,18 +508,58 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     pop("+" + v, x, z, "#ffd84a", 1.6);
     sfx("coin");
   }
+  // lifetime achievements unlock new perks
+  function bump(stat, n) {
+    save.stats[stat] = (save.stats[stat] || 0) + n;
+    checkAchievements(true);
+  }
+  function checkAchievements(announce) {
+    for (const a of BBExtra.ACHIEVEMENTS) {
+      if (save.unlocked[a.perk] || (save.stats[a.stat] || 0) < a.goal) continue;
+      save.unlocked[a.perk] = true;
+      persist();
+      if (announce) toast(a.perk, a.name, PERKS[a.perk].name + " can now appear in drafts and shops.");
+    }
+  }
+  const toasts = [];
+  let toasting = false;
+  function toast(icon, title, text) {
+    toasts.push({ icon, title, text });
+    if (toasting) return;
+    const next = () => {
+      const t = toasts.shift();
+      toasting = !!t;
+      $("toast").hidden = !t;
+      if (!t) return;
+      $("toast").innerHTML = `${BBIcons.svg(t.icon)}<div><b>${esc(t.title)}</b>${esc(t.text)}</div>`;
+      sfx("win");
+      setTimeout(next, 3200);
+    };
+    next();
+  }
+
   function gainSoldiers(n, viaGate) {
     if (n <= 0) return;
     if (viaGate) n = Math.round(n * (1 + 0.5 * P("clone")));
     n = Math.min(n, MAX_SQUAD - G.count);
     if (n <= 0) { pop("MAX", G.squadX, 0.5, "#7fd3ff"); return; }
     G.count += n;
+    bump("gained", n);
     BBScene.sparkle(G.squadX, 0.2, "#9fe8ff");
     sfx("gain");
     pop("+" + n, G.squadX, 0.5, "#7fd3ff");
   }
   function killEnemy(e) {
+    if (e.counted) return;
+    e.counted = true;
     e.hp = 0;
+    charge(1 / 110);
+    if (P("shrapnel") && !G.bursting && Math.random() < 0.25 * P("shrapnel")) {
+      // one burst at a time, so it cannot set off an endless chain
+      G.bursting = true;
+      blast(e.x, e.z, 1.4, Math.max(e.maxHp || 1, damage() * 3));
+      G.bursting = false;
+    }
     G.kills++;
     G.dead.push({ x: e.x, z: e.z, t: 0, dir: rnd() < 0.5 ? -1 : 1, kind: "enemy", look: e.look });
     addGold(e.gold || (e.archer ? 3 : 1), e.x, e.z);
@@ -494,18 +579,113 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function hurt(n, blockable) {
     if (blockable && G.shields > 0) {
       G.shields--;
+      bump("blocks", 1);
+      if (P("static")) blast(G.squadX, 2, 1.6 + 0.4 * P("static"), squadDps() * 0.4 * P("static") + 2);
       pop("BLOCK", G.squadX, 0.5, "#cfe8ff");
       sfx("gate");
       return;
     }
     loseSoldiers(n);
   }
+  // an explosion that only hurts the enemy side
+  function blast(x, z, radius, dmg) {
+    G.fx.push({ x, z: Math.max(z, 0.3), t: 0, r: radius });
+    for (const e of G.enemies) if (e.hp > 0 && Math.hypot(e.x - x, e.z - z) < radius) { e.hp -= dmg; if (e.hp <= 0) killEnemy(e); }
+    for (const t of bossBodies()) if (Math.hypot(t.x - x, t.z - z) < radius + 0.8) hitBoss(t, dmg);
+    const f = G.fork;
+    if (f && f.guard && Math.hypot(f.guard.x - x, f.guard.z - z) < radius + 0.6) hitGuard(dmg);
+    for (const o of G.obstacles) if (o.hp > 0 && Math.abs(o.x - x) < o.w + radius * 0.6 && Math.abs(o.z - z) < radius) { hitBig(o, dmg); if (o.hp <= 0) smashed(o); }
+    for (const c of G.cages) if (!c.open && Math.hypot(c.x - x, c.z - z) < radius) { c.hp -= dmg; if (c.hp <= 0) openCage(c); }
+  }
+  const bossBodies = () => (G.boss ? [G.boss, G.boss.other].filter((b) => b && b.hp > 0) : []);
+  function hitBoss(t, dmg) {
+    if (t.hp <= 0) return;
+    const before = t.hp;
+    hitBig(t, dmg * BBBoss.weakness(t));
+    charge(Math.min(before, before - t.hp) / t.maxHp * 0.3);
+    if (t.hp > 0) return;
+    const b = G.boss;
+    if (t === b && !(b.other && b.other.hp > 0)) { bossDown(); return; }
+    // one half of a split boss fell; the other carries on
+    G.dead.push({ x: t.x, z: t.z, t: 0, dir: 1, kind: "boss", look: BBBoss.DEFS[t.kind].look });
+    if (t === b) { G.boss = b.other; G.boss.other = null; } else b.other = null;
+    sfx("boom"); G.shake = 0.7;
+  }
+  function hitGuard(dmg) {
+    const g = G.fork && G.fork.guard;
+    if (!g || G.fork.lock !== G.fork.side) return;
+    hitBig(g, dmg);
+    if (g.hp > 0) return;
+    G.dead.push({ x: g.x, z: g.z, t: 0, dir: 1, kind: "boss", look: "champion" });
+    G.fork.guard = null;
+    BBScene.confetti(); sfx("win"); G.shake = 0.6;
+    bump("forks", 1);
+    grantRarePerk();
+  }
+  function grantRarePerk() {
+    const open = (r) => Object.keys(PERKS).filter((id) => PERKS[id].r === r && offerable(id));
+    const pool = open(2).length ? open(2) : open(1);
+    const run = RUN();
+    if (!pool.length) { run.gold += 60; pop("+60 gold", G.squadX, 0.5, "#ffd84a", 3); return; }
+    const id = mrand(pool);
+    run.perks[id] = (run.perks[id] || 0) + 1;
+    if (id === "shield") G.shields += 4;
+    toast(id, "Rare perk: " + PERKS[id].name, PERKS[id].desc);
+    refreshHud();
+  }
+  function smashed(o) {
+    addGold(8 + G.L.d * 2, o.x, o.z); sfx("boom"); G.shake = 0.5;
+    bump("smashed", 1);
+    if (P("scrapper")) { G.shields += 2 * P("scrapper"); gainSoldiers(2 * P("scrapper"), false); }
+  }
+  function openCage(c) {
+    c.open = true;
+    G.dead.push({ x: c.x, z: c.z, t: 0, dir: 1, kind: "cage" });
+    gainSoldiers(c.reward, true);
+    sfx("win");
+  }
+
+  // ---------------------------------------------------------------- squad ability
+  const abilityDef = () => BBExtra.ABILITIES[(save.run && save.run.squad) || "rookies"] || BBExtra.ABILITIES.rookies;
+  function charge(x) { G.charge = Math.min(1, G.charge + x * (1 + 0.35 * P("adrenaline"))); }
+  // the squad's current damage per second, so abilities stay useful in late antes
+  function squadDps() {
+    const shooters = Math.max(1, Math.min(G.count, MAX_SHOOTERS));
+    return damage() * Math.pow(Math.max(1, G.count / shooters), 0.4) * (1 + P("double")) * shooters / fireInterval();
+  }
+  function useAbility() {
+    if (G.mode !== "play" || G.charge < 1 || G.count <= 0 || G.clearing) return;
+    G.charge = 0;
+    const id = (RUN() && RUN().squad) || "rookies";
+    bump("abilities", 1);
+    if (P("adrenaline")) G.adrenT = 4;
+    pop(abilityDef().name.toUpperCase() + "!", G.squadX, 0.5, "#ffe14d", 3.2);
+    sfx("rocket"); vibrate(40);
+    if (id === "gunners") G.stormT = 4;
+    else if (id === "engineers") {
+      for (const g of G.gates) if (!g.used) for (const s of [g.left, g.right]) if (!s.m && !s.trade) s.v += 5;
+      G.shields += 3;
+    } else if (id === "medics") {
+      gainSoldiers(Math.max(5, Math.ceil(G.count * 0.2)), false);
+      G.shields += 2;
+    } else if (id === "demo") {
+      const x = G.squadX, dmg = squadDps() * 1.1 + 4;
+      for (let k = 0; k < 5; k++) blast(x, 4 + k * 3.2, 1.7, dmg);
+      G.shake = 1; sfx("boom");
+    } else {
+      const g = G.fork && G.fork.guard;
+      const t = bossBodies()[0] || (g && G.fork.lock === g.x / Math.abs(g.x) ? g : null) || pickRocketTarget();
+      blast(t ? t.x : G.squadX, t ? t.z : 9, 2.4, squadDps() * 2 + 6);
+      G.shake = 0.8; sfx("boom");
+    }
+  }
+
   function hitBig(target, dmg) {
     target.hp -= dmg * bigMult();
     target.flash = 0.08;
   }
 
-  const gateLabel = (s) => s.m ? (s.v >= 1 ? "×" + s.v : "÷" + Math.round(1 / s.v)) : (s.v > 0 ? "+" : "") + s.v;
+  const gateLabel = (s) => s.trade === "blood" ? "+GOLD" : s.trade === "fortify" ? "+6 SHIELD" : s.m ? (s.v >= 1 ? "×" + s.v : "÷" + Math.round(1 / s.v)) : (s.v > 0 ? "+" : "") + s.v;
   const gateTone = (s) => s.m ? (s.v > 1 ? 1 : s.v < 1 ? -1 : 0) : Math.sign(s.v);
   function gateCost(s) {
     const base = s.m ? 12 + 5 * Math.max(s.v, 1 / s.v) : GATE_HITS + 0.6 * Math.abs(s.v);
@@ -521,15 +701,26 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     ? Math.min(MAX_SQUAD, count * s.v)
     : Math.ceil(count / Math.round(1 / s.v));
   function gateApply(s) {
+    if (s.trade) {
+      if (s.trade === "rush") { gainSoldiers(s.v, true); G.frenzy *= 1.3; for (const e of G.enemies) e.speed *= 1.3; pop("FOES FASTER!", G.squadX, 0.5, "#ff9a3c", 3); }
+      else if (s.trade === "blood") { addGold(s.gold, G.squadX, 1); loseSoldiers(-s.v); }
+      else { const cost = Math.floor(G.count * 0.25); G.shields += 6; if (cost) loseSoldiers(cost); }
+      return;
+    }
+    if (s.v < 0 || (s.m && s.v < 1)) {
+      bump("badGates", 1);
+      if (P("grudge")) G.grudgeT = 8;
+    }
+    const spare = 1 - 0.2 * P("grudge");
     if (!s.m) {
       if (s.v > 0) gainSoldiers(s.v, true);
-      else if (s.v < 0) { pop(String(s.v), G.squadX, 0.5, "#ff6b6b"); loseSoldiers(-s.v); }
+      else if (s.v < 0) { const loss = Math.ceil(-s.v * spare); pop("-" + loss, G.squadX, 0.5, "#ff6b6b"); loseSoldiers(loss); }
       return;
     }
     const before = G.count, after = gateResult(s, before);
     // exact multiplication: no per-gate limit, and Cloning Vats does not inflate it
     if (after > before) gainSoldiers(after - before, false);
-    else if (after < before) { pop(gateLabel(s), G.squadX, 0.5, "#ff6b6b"); loseSoldiers(before - after); }
+    else if (after < before) { pop(gateLabel(s), G.squadX, 0.5, "#ff6b6b"); loseSoldiers(Math.ceil((before - after) * spare)); }
   }
 
   // ================================================================ update
@@ -547,8 +738,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (G.mode !== "play") return;
     G.lt += dt;
 
-    const bossClose = G.boss && G.boss.z < 7;
-    const empty = !G.boss && !G.arrows.length && !G.enemies.some((e) => e.hp > 0);
+    G.stormT = Math.max(0, G.stormT - dt); G.adrenT = Math.max(0, G.adrenT - dt); G.grudgeT = Math.max(0, G.grudgeT - dt);
+    charge(dt / 32);
+    const bossClose = G.boss && G.boss.z < 7 && BBBoss.contacts(G.boss);
+    const empty = !G.boss && !G.fork && !G.arrows.length && !G.enemies.some((e) => e.hp > 0);
     const move = bossClose ? 0 : G.scroll * dt * (empty ? 2 : 1);
     G.travelled += move;
     for (const e of G.enemies) e.z -= move;
@@ -557,6 +750,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     for (const c of G.cages) c.z -= move;
     for (const a of G.arrows) a.z -= move;
     if (G.boss) G.boss.z -= move;
+    if (G.boss && G.boss.other) G.boss.other.z -= move;
+    if (G.fork) { G.fork.z -= move; if (G.fork.guard) G.fork.guard.z -= move; }
     spawnUpTo(G.far);
     BBScene.update(dt, move);
 
@@ -564,7 +759,29 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (move > 0 && Math.random() < dt * 16 && G.count > 0) BBScene.dust(G.squadX + (Math.random() - 0.5) * r * 1.6, -r * 0.6 + Math.random() * r);
     const hw = G.hw;
     G.targetX = Math.max(-hw + r, Math.min(hw - r, G.targetX));
+    // inside a split path the wall keeps the squad in the lane it chose
+    const f = G.fork;
+    if (f) {
+      if (!f.lock && f.z <= 0.8) f.lock = G.squadX < 0 ? -1 : 1;
+      if (f.lock) {
+        const rr = Math.min(r, hw * 0.5 - 0.1);
+        const lo = f.lock < 0 ? -hw + rr : rr + 0.1, hi = f.lock < 0 ? -rr - 0.1 : hw - rr;
+        G.targetX = Math.max(lo, Math.min(hi, G.targetX));
+        G.squadX = Math.max(lo, Math.min(hi, G.squadX));
+      }
+    }
     G.squadX += (G.targetX - G.squadX) * Math.min(1, dt * 14);
+    if (f && f.guard && f.guard.z <= 1.2) {
+      if (f.lock === f.side) {
+        const loss = Math.max(3, Math.ceil(G.count * 0.35));
+        pop("PRIZE LOST  -" + loss, G.squadX, 0.5, "#ff6b6b", 3);
+        G.shake = 0.8;
+        f.guard = null;
+        loseSoldiers(loss);
+      } else f.guard = null;
+    }
+    if (f && f.guard) f.guard.flash = Math.max(0, f.guard.flash - dt);
+    if (f && f.z + BBExtra.FORK_LEN < -0.5) G.fork = null;
 
     // medic
     if (P("medic") && !(G.boss && G.boss.z < 16)) {
@@ -602,38 +819,25 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     }
 
     // boss / elite
-    if (G.boss) {
+    if (G.boss && G.boss.elite) {
       const b = G.boss;
       b.phase += dt * 4;
       if (b.z < 22) b.z -= 0.9 * dt;
       b.x += (G.squadX - b.x) * Math.min(1, dt * 0.6);
-      if (!b.elite && b.z < 16 && b.hp > 0) {
-        if (b.slam) {
-          b.slam.t -= dt;
-          if (b.slam.t <= 0) {
-            const inZone = Math.abs(G.squadX - b.slam.x) < b.slam.w + r * 0.4;
-            G.shake = 0.9; sfx("boom"); vibrate(60);
-            G.fx.push({ x: b.slam.x, z: 0.5, t: 0, r: b.slam.w, slam: true });
-            BBScene.scorchAt(b.slam.x, 0.8, b.slam.w * 1.6);
-            if (inZone) {
-              const loss = Math.max(2, Math.round(G.count * 0.3));
-              pop("-" + loss, G.squadX, 0.5, "#ff6b6b");
-              loseSoldiers(loss);
-            }
-            b.slam = null;
-          }
-        } else {
-          b.slamClock += dt;
-          const every = Math.max(1.6, 3.4 - G.L.d * 0.1);
-          if (b.slamClock >= every) { b.slamClock = 0; b.slam = { x: G.squadX, w: Math.min(hw * 0.55, 1.2), t: 1.05, T: 1.05 }; }
-        }
-        if (!b.summoned && b.hp < b.maxHp * 0.5) {
-          b.summoned = true;
-          const n = 4 + Math.round(G.L.d);
-          for (let k = 0; k < n; k++) G.enemies.push({ x: b.x + (Math.random() * 2 - 1) * 1.5, z: b.z - 0.5 - Math.random(), hp: (0.8 + G.L.d * 0.55) * growth(G.L.d), maxHp: 1, speed: (1.6 + Math.random()) * G.frenzy, phase: Math.random() * 6, run: true });
-          pop("MINIONS!", b.x, b.z, "#ff8a8a", 3.5);
-        }
-      }
+    } else if (G.boss) {
+      const api = {
+        squadX: () => G.squadX, r, hw, d: G.L.d, sfx, pop,
+        shake: (v) => { G.shake = v; },
+        blast: (x, z, rad, red) => { G.fx.push({ x, z, t: 0, r: rad, slam: red }); BBScene.scorchAt(x, Math.max(z, 0.8), rad); },
+        damage: (frac, min) => { const loss = Math.max(min, Math.round(G.count * frac)); pop("-" + loss, G.squadX, 0.5, "#ff6b6b"); vibrate(60); loseSoldiers(loss); },
+        minions: (x, z, n, type) => {
+          const hp = (0.8 + G.L.d * 0.55) * growth(G.L.d);
+          for (let k = 0; k < n; k++) G.enemies.push(makeEnemy(type, x + (Math.random() * 2 - 1) * 1.2, z - 0.5 - Math.random(), hp, { run: true }));
+        },
+      };
+      const twin = G.boss.other;
+      BBBoss.update(G.boss, dt, api);
+      if (twin && G.boss && G.boss.other === twin) BBBoss.update(twin, dt, api);
     }
 
     // shooting
@@ -670,7 +874,11 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     for (const k of G.rockets) {
       if (k.ref && (k.ref.hp > 0)) { k.tx = k.ref.x; k.tz = k.ref.z; }
       const dx = k.tx - k.x, dz = k.tz - k.z, dist = Math.hypot(dx, dz), step = 24 * dt;
-      if (dist <= step + 0.3) { explode(k.tx, k.tz); k.done = true; }
+      if (dist <= step + 0.3) {
+        explode(k.tx, k.tz);
+        if (P("cluster")) { explode(k.tx - 1.5, k.tz + 0.8); explode(k.tx + 1.5, k.tz + 0.8); }
+        k.done = true;
+      }
       else { k.x += dx / dist * step; k.z += dz / dist * step; }
     }
     G.rockets = G.rockets.filter((k) => !k.done);
@@ -684,6 +892,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
         if (!g.used && g.z < GATE_RANGE && z0 <= g.z && b.z >= g.z) {
           const left = b.x < 0;
           const s = left ? g.left : g.right;
+          if (s.trade) continue;   // trade gates cannot be shot
           if (s.v < (s.cap || 99)) s.p += 1 / gateCost(s);
           if (s.p >= 1) { s.p -= 1; gateBump(s); }
           if (left) g.flashL = 0.12; else g.flashR = 0.12;
@@ -697,7 +906,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
         if (o.hp > 0 && z0 <= o.z + 0.3 && b.z >= o.z - 0.3 && Math.abs(b.x - o.x) < o.w) {
           hitBig(o, b.dmg); b.life = -1;
           BBScene.sparks(b.x, 0.8, o.z - 0.1, "#ffd94a");
-          if (o.hp <= 0) { addGold(8 + G.L.d * 2, o.x, o.z); sfx("boom"); G.shake = 0.5; }
+          if (o.hp <= 0) smashed(o);
           break;
         }
       }
@@ -705,25 +914,34 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       for (const c of G.cages) {
         if (!c.open && z0 <= c.z + 0.3 && b.z >= c.z - 0.3 && Math.abs(b.x - c.x) < 0.9) {
           c.hp -= b.dmg; c.flash = 0.08; b.life = -1;
-          if (c.hp <= 0) { c.open = true; G.dead.push({ x: c.x, z: c.z, t: 0, dir: 1, kind: "cage" }); gainSoldiers(c.reward, true); sfx("win"); }
+          if (c.hp <= 0) openCage(c);
           break;
         }
       }
       if (b.life < 0) continue;
-      if (G.boss && G.boss.hp > 0) {
-        const bo = G.boss, wid = bo.elite ? 1 : 1.3;
+      const guard = G.fork && G.fork.guard;
+      if (guard && z0 <= guard.z + 0.5 && b.z >= guard.z - 0.5 && Math.abs(b.x - guard.x) < 0.8) {
+        hitGuard(b.dmg); b.life = -1;
+        BBScene.sparks(b.x, 1.3, guard.z - 0.2, "#e2b6ff");
+        continue;
+      }
+      for (const bo of bossBodies()) {
+        const wid = bo.elite ? 1 : BBBoss.DEFS[bo.kind].wid;
         if (z0 <= bo.z + 0.6 && b.z >= bo.z - 0.6 && Math.abs(b.x - bo.x) < wid) {
-          hitBig(bo, b.dmg); b.life = -1;
+          b.life = -1;
+          if (!bo.elite && BBBoss.blocks(bo, b.x)) { BBScene.sparks(b.x, 1.1, bo.z - 0.7, "#8fd0ff"); break; }
           BBScene.sparks(b.x, 1.3, bo.z - 0.2, "#fff0b0");
-          if (bo.hp <= 0) bossDown();
-          continue;
+          if (b.crit && P("loaded") && bo.hp <= b.dmg) addGold(2 * P("loaded"), bo.x, bo.z);
+          hitBoss(bo, b.dmg);
+          break;
         }
       }
+      if (b.life < 0) continue;
       for (const e of G.enemies) {
         if (e.hp > 0 && e !== b.last && z0 <= e.z + 0.25 && b.z >= e.z - 0.25 && Math.abs(b.x - e.x) < 0.38) {
           e.hp -= b.dmg; e.hitT = 0.08;
           BBScene.sparks(b.x, 0.6, e.z - 0.1, "#ffffff");
-          if (e.hp <= 0) killEnemy(e);
+          if (e.hp <= 0) { if (b.crit && P("loaded")) addGold(P("loaded"), e.x, e.z); killEnemy(e); }
           if (b.pierce > 0) { b.pierce--; b.last = e; b.dmg *= 0.8; }
           else b.life = -1;
           break;
@@ -777,13 +995,13 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     G.cages = G.cages.filter((c) => !c.open && c.z > -3);
 
     // boss contact
-    if (G.boss && G.boss.hp > 0) {
-      G.boss.flash = Math.max(0, G.boss.flash - dt);
-      if (G.boss.z <= 1.6) {
-        G.boss.z = 1.6;
+    for (const b of bossBodies()) {
+      b.flash = Math.max(0, b.flash - dt);
+      if (b.z <= 1.6 && BBBoss.contacts(b)) {
+        b.z = 1.6;
         G.bossKillClock += dt;
-        const every = G.boss.elite ? 0.5 : 0.35;
-        while (G.bossKillClock > every && G.mode === "play") { G.bossKillClock -= every; G.shake = 0.4; loseSoldiers(1); }
+        const every = b.elite ? 0.5 : 0.35;
+        while (G.bossKillClock > every && G.mode === "play") { G.bossKillClock -= every; G.shake = 0.4; loseSoldiers(Math.max(1, Math.ceil(G.count * 0.02))); }
       }
     }
 
@@ -791,6 +1009,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (G.L.type === 0 && !G.clearing && G.nextEvent >= G.L.events.length) {
       const ahead = G.enemies.some((e) => e.hp > 0 && e.z > -1)
         || G.arrows.length > 0
+        || !!G.fork
         || G.gates.some((g) => !g.used && g.z > -1)
         || G.cages.some((c) => !c.open && c.z > -1)
         || G.obstacles.some((o) => o.hp > 0 && o.z > -1);
@@ -809,6 +1028,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     }
     if (best) return best;
     if (G.boss && G.boss.hp > 0 && G.boss.z < 34) return G.boss;
+    if (G.fork && G.fork.guard && G.fork.guard.z < 34 && G.fork.lock === G.fork.side) return G.fork.guard;
     for (const o of G.obstacles) if (o.hp > 0 && o.z > 2 && o.z < 34) return o;
     for (const c of G.cages) if (!c.open && c.z > 2 && c.z < 34) return c;
     return null;
@@ -822,11 +1042,12 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     for (const e of G.enemies) {
       if (e.hp > 0 && Math.hypot(e.x - x, e.z - z) < 1.6) { e.hp -= dmg; if (e.hp <= 0) killEnemy(e); }
     }
-    if (G.boss && G.boss.hp > 0 && Math.hypot(G.boss.x - x, G.boss.z - z) < 2.4) { hitBig(G.boss, dmg); if (G.boss.hp <= 0) bossDown(); }
+    for (const t of bossBodies()) if (Math.hypot(t.x - x, t.z - z) < 2.4) hitBoss(t, dmg);
+    if (G.fork && G.fork.guard && Math.hypot(G.fork.guard.x - x, G.fork.guard.z - z) < 2) hitGuard(dmg);
     for (const o of G.obstacles) {
       if (o.hp > 0 && Math.abs(o.x - x) < o.w + 1 && Math.abs(o.z - z) < 1.6) {
         hitBig(o, dmg);
-        if (o.hp <= 0) { addGold(8 + G.L.d * 2, o.x, o.z); G.shake = 0.5; }
+        if (o.hp <= 0) smashed(o);
       }
     }
     for (const c of G.cages) {
@@ -865,7 +1086,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   function bossDown() {
     const b = G.boss;
-    G.dead.push({ x: b.x, z: b.z, t: 0, dir: 1, kind: "boss", elite: b.elite });
+    G.dead.push({ x: b.x, z: b.z, t: 0, dir: 1, kind: "boss", elite: b.elite, look: b.elite ? "elite" : BBBoss.DEFS[b.kind].look });
     addGold((b.elite ? 15 : 30) + G.L.d * (b.elite ? 3 : 6), b.x, b.z);
     BBScene.confetti();
     for (let k = 0; k < 4; k++) { G.fx.push({ x: b.x + (Math.random() - 0.5) * 2, z: b.z + (Math.random() - 0.5), t: -k * 0.09, r: 1.4 }); BBScene.coins(b.x, b.z); }
@@ -892,7 +1113,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     save.stats.levels++;
     save.stats.kills += G.kills;
     const wasBoss = run.lvl === 2;
-    if (wasBoss) { run.bosses++; save.stats.bosses++; }
+    if (wasBoss) { run.bosses++; bump("bosses", 1); }
     if (run.endless) save.stats.bestEndless = Math.max(save.stats.bestEndless, run.ante + (wasBoss ? 1 : 0));
     save.stats.bestAnte = Math.max(save.stats.bestAnte, Math.min(ANTES, run.ante));
     sfx("win");
@@ -941,8 +1162,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
   function rarityWeights(afterBoss) { return afterBoss ? [30, 45, 25] : [62, 30, 8]; }
 
+  const offerable = (id) => isUnlocked(id) && P(id) < PERKS[id].max && (!PERKS[id].needs || P(PERKS[id].needs) > 0);
   function pickPerks(n, weights) {
-    const pool = Object.keys(PERKS).filter((id) => isUnlocked(id) && P(id) < PERKS[id].max);
+    const pool = Object.keys(PERKS).filter(offerable);
     const out = [];
     while (out.length < n && pool.length) {
       let total = 0;
@@ -1070,19 +1292,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     BBScene.boats(env, G.time, G.travelled);
     BBArt.bridge(env, theme, G.travelled);
     BBScene.drawScorch(env);
+    if (G.fork) BBExtra.forkGround(env, G.fork);
 
-    // boss slam warning
-    if (G.boss && G.boss.slam) {
-      const s = G.boss.slam;
-      const k = 1 - s.t / s.T;
-      ctx.fillStyle = `rgba(255,30,30,${0.34 + 0.34 * k + 0.12 * Math.sin(G.time * 30)})`;
-      poly([proj(s.x - s.w, 0.01, -1), proj(s.x + s.w, 0.01, -1), proj(s.x + s.w, 0.01, G.boss.z), proj(s.x - s.w, 0.01, G.boss.z)]);
-      ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 3;
-      for (const x of [s.x - s.w, s.x + s.w]) {
-        const a = proj(x, 0.02, -1), b = proj(x, 0.02, G.boss.z);
-        if (a && b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-      }
-    }
+    for (const b of bossBodies()) if (!b.elite) BBBoss.drawGround(env, b, G.time);
 
     const items = [];
     for (let z = -(G.travelled % 3); z < drawFar; z += 3) items.push({ z: z + 0.01, scenery: true, draw: () => BBArt.railing(env, z) });
@@ -1090,6 +1302,15 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     if (G.L) {
       const fz = G.L.length - G.travelled + 3;
       if (fz > 3 && fz < drawFar) items.push({ z: fz, scenery: true, draw: () => BBScene.finish(env, fz, G.L.type, G.time) });
+    }
+    if (G.fork) {
+      const f = G.fork;
+      for (let z = Math.max(-2, f.z); z < f.z + BBExtra.FORK_LEN; z += 1.6) items.push({ z: z + 0.8, draw: () => BBExtra.forkWall(env, z, Math.min(z + 1.6, f.z + BBExtra.FORK_LEN)) });
+      items.push({ z: f.z - 0.1, draw: () => BBExtra.forkSigns(env, f) });
+      if (f.guard) {
+        items.push({ z: f.guard.z + 2, draw: () => BBExtra.chest(env, f.guard.x, f.guard.z + 2, G.time) });
+        items.push({ z: f.guard.z, draw: () => drawGuard(f.guard) });
+      }
     }
     for (const g of G.gates) items.push({ z: g.z, draw: () => drawGate(g) });
     for (const o of G.obstacles) items.push({ z: o.z, draw: () => drawObstacle(o) });
@@ -1103,7 +1324,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       }
       drawEnemyExtras(e);
     } });
-    if (G.boss) items.push({ z: G.boss.z, draw: () => drawBoss(G.boss) });
+    for (const b of bossBodies()) items.push({ z: b.z, draw: () => drawBoss(b) });
     const shown = Math.min(G.count, 60);
     for (let i = 0; i < shown; i++) {
       const s = formation(i);
@@ -1135,6 +1356,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       }
     }
 
+    for (const b of bossBodies()) if (!b.elite) BBBoss.drawAir(env, b, G.time);
     BBScene.drawParts(env);
     if (G.mode !== "between" && G.count > 0 && G.L) {
       const p = proj(G.squadX, 1.6 + squadRadius() * 0.5, 0);
@@ -1273,9 +1495,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const halves = [[-G.hw, 0, g.left, g.flashL], [0, G.hw, g.right, g.flashR]];
     for (const [x0, x1, s, fl] of halves) {
       const tone = gateTone(s);
-      const style = tone > 0 ? (s.m ? "mult" : "add") : tone < 0 ? "bad" : "none";
+      const style = s.trade ? "trade" : tone > 0 ? (s.m ? "mult" : "add") : tone < 0 ? "bad" : "none";
+      const catchText = s.trade === "rush" ? "faster foes" : s.trade === "blood" ? "lose " + -s.v : s.trade === "fortify" ? "lose 25%" : "";
       // multipliers preview the squad size you would end up with
-      const sub = s.m && G.L ? "→ " + gateResult(s, G.count) + (s.v > 1 && s.v >= s.cap ? " MAX" : "") : "";
+      const sub = s.trade ? catchText : s.m && G.L ? "→ " + gateResult(s, G.count) + (s.v > 1 && s.v >= s.cap ? " MAX" : "") : "";
       BBArt.gate(env, x0, x1, g.z, { style, text: gateLabel(s), sub, used: g.used, flash: fl, time: G.time });
     }
   }
@@ -1283,10 +1506,23 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function drawObstacle(o) { BBArt.barrier(env, o); }
   function drawCage(c) { BBArt.cage(env, c); }
 
+  function drawGuard(g) {
+    const p = proj(g.x, 0, g.z);
+    if (!p) return;
+    drawPerson(g.x, g.z, 1.7, "champion", G.time * 4, true);
+    if (g.flash > 0 && G.time % 0.22 < 0.06) { ctx.globalAlpha = 0.35; BBArt.blit(ctx, "champion", p.x, p.y, p.s * 1.7, -1, true); ctx.globalAlpha = 1; }
+    const t = proj(g.x, 2.4, g.z);
+    if (!t) return;
+    const w = Math.max(44, t.s * 1.3), h = Math.max(7, t.s * 0.15);
+    ctx.fillStyle = "#1b2440"; roundRect(t.x - w / 2 - 2, t.y - 2, w + 4, h + 4, h / 2 + 2); ctx.fill();
+    ctx.fillStyle = "#c66bff"; roundRect(t.x - w / 2, t.y, Math.max(h, w * Math.max(0, g.hp) / g.maxHp), h, h / 2); ctx.fill();
+    label(String(Math.ceil(Math.max(0, g.hp))), t.x, t.y - h * 1.3, Math.max(12, t.s * 0.32), "#fff", "#43106e");
+  }
+
   function drawBoss(b) {
     const p = proj(b.x, 0, b.z);
     if (!p) return;
-    const look = b.elite ? "elite" : "boss", scale = b.elite ? 2 : 2.5;
+    const look = b.elite ? "elite" : BBBoss.DEFS[b.kind].look, scale = b.elite ? 2 : b.split ? 1.7 : 2.5;
     drawPerson(b.x, b.z, scale, look, b.phase, true);
     if (b.flash > 0 && G.time % 0.22 < 0.06) {
       ctx.globalAlpha = 0.35;
@@ -1298,6 +1534,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       const w = Math.max(70, t.s * 2.2), h = Math.max(9, t.s * 0.2);
       ctx.fillStyle = "#1b2440"; roundRect(t.x - w / 2 - 2, t.y - 2, w + 4, h + 4, h / 2 + 2); ctx.fill();
       ctx.fillStyle = b.elite ? "#ffb000" : "#ff4b4b"; roundRect(t.x - w / 2, t.y, Math.max(h, w * Math.max(0, b.hp) / b.maxHp), h, h / 2); ctx.fill();
+      if (!b.elite && !b.split) label(BBBoss.DEFS[b.kind].name, t.x, t.y - h * 3.1, Math.max(12, t.s * 0.3), "#ffe14d", "#1b2440");
       label(String(Math.ceil(Math.max(0, b.hp))), t.x, t.y - h * 1.2, Math.max(14, t.s * 0.4), "#fff", b.elite ? "#7a4b00" : "#8a0c16");
     }
   }
@@ -1345,7 +1582,18 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function showScreen(html) { $("hint").hidden = true; scr.innerHTML = `<div class="col">${html}</div>`; scr.hidden = false; scr.scrollTop = 0; refreshHud(); }
   function hideScreen() { scr.hidden = true; scr.innerHTML = ""; refreshHud(); }
 
+  function refreshAbility() {
+    const show = G.mode === "play" && !!save.run;
+    const el = $("ability");
+    el.hidden = !show;
+    if (!show) return;
+    const a = abilityDef();
+    if (el.dataset.id !== a.icon) { el.dataset.id = a.icon; $("abIcon").innerHTML = BBIcons.svg(a.icon); $("abName").textContent = a.name; el.setAttribute("aria-label", a.name); }
+    el.style.setProperty("--p", G.charge.toFixed(2));
+    el.classList.toggle("ready", G.charge >= 1);
+  }
   function refreshHud() {
+    refreshAbility();
     const run = RUN();
     const inRun = !!run;
     $("goldPill").hidden = !inRun;
@@ -1460,6 +1708,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       ${end ? "" : anteBar(run)}
       <p class="sub">Level ${run.lvl + 1} of 3 · ${LEVEL_DESC[run.lvl]}</p>`;
     h += modBox(mods, "This level:");
+    const boss = BBBoss.DEFS[BBBoss.kindFor(run)];
+    h += `<div class="box"><b>${run.lvl === 2 ? "Boss" : "Ante boss"}: ${boss.name}</b><br>${boss.tip}</div>`;
+    const ab = abilityDef();
+    h += `<div class="box">${BBIcons.svg(ab.icon)} <b>${ab.name}</b>: ${ab.desc} Charges as you fight; tap the button or press Space.</div>`;
     if (run.lvl < 2) {
       const bossMods = modsFor(run, 2);
       h += `<div class="box">Ante boss: ${bossMods.map((m) => `${BBIcons.svg(m)} <b>${MODS[m].name}</b>`).join(" + ")}<br><span style="opacity:.8">${bossMods.map((m) => MODS[m].desc).join(" ")}</span></div>`;
@@ -1553,6 +1805,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       const own = !!save.unlocked[id], cost = PERK_UNLOCK_COST[id];
       h += perkCard(id, "unlock", { noLevel: true, cls: own ? "owned" : "", price: own ? null : cost, medal: true, disabled: own || save.medals < cost });
     }
+    h += `</div><div class="section">Achievement perks</div><p class="sub">Earned by playing, not bought. See Records for progress.</p><div class="cards">`;
+    for (const a of BBExtra.ACHIEVEMENTS) h += perkCard(a.perk, "records", { noLevel: true, cls: save.unlocked[a.perk] ? "owned" : "locked" });
     h += `</div><div class="section">Permanent upgrades</div><div class="cards">`;
     for (const id of Object.keys(UPGRADES)) {
       const u = UPGRADES[id], lv = save.upg[id] || 0, maxed = lv >= u.max, cost = u.cost(lv);
@@ -1578,8 +1832,15 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       <div class="stat"><span>Medals earned</span><b>${s.medalsEarned}</b></div>
       <div class="stat"><span>Perks unlocked</span><b>${unlockedPerks} / ${Object.keys(PERKS).length}</b></div>
       <div class="stat"><span>Squads unlocked</span><b>${Object.keys(save.squads).length} / ${Object.keys(SQUADS).length}</b></div></div>
+      ${achievementList()}
       <button class="btn dark" data-act="title">Back</button>`;
     showScreen(h);
+  }
+  function achievementList() {
+    return '<div class="section">Achievements</div>' + BBExtra.ACHIEVEMENTS.map((a) => {
+      const done = !!save.unlocked[a.perk], have = Math.min(a.goal, save.stats[a.stat] || 0);
+      return `<div class="box">${BBIcons.svg(a.perk)} <b>${a.name}</b> ${done ? "✓" : ""}<br>${a.how}: ${have} / ${a.goal}<div class="meter"><i style="width:${done ? 100 : 100 * have / a.goal}%"></i></div><span style="opacity:.8">Unlocks ${PERKS[a.perk].name}: ${PERKS[a.perk].desc}</span></div>`;
+    }).join("");
   }
 
   function screenPause() {
@@ -1619,12 +1880,14 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
         const it = run.shop[+arg];
         if (!it || it.sold || run.gold < it.price) return;
         run.gold -= it.price; it.sold = true; run.perks[it.id] = (run.perks[it.id] || 0) + 1;
+        bump("goldSpent", it.price);
         sfx("buy"); vibrate(15); persist(); screenShop(); break;
       }
       case "reroll": {
         const c = rerollCost();
         if (run.gold < c) return;
         run.gold -= c;
+        bump("goldSpent", c); bump("rerolls", 1);
         if (run.freeRerolls > 0) run.freeRerolls--; else run.rerollsUsed++;
         makeShop(); sfx("gate"); persist(); screenShop(); break;
       }
@@ -1656,6 +1919,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   }
   $("pause").addEventListener("click", (e) => { e.stopPropagation(); pause(); });
   $("mute").addEventListener("click", (e) => { e.stopPropagation(); save.muted = !save.muted; persist(); refreshHud(); });
+  $("ability").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); audio(); useAbility(); });
+  $("ability").addEventListener("click", (e) => { if (e.detail === 0) useAbility(); });   // keyboard activation
   for (const id of ["pause", "mute"]) $(id).addEventListener("pointerdown", (e) => e.stopPropagation());
   $("homeLink").addEventListener("click", (e) => {
     if (G.mode === "play") { e.preventDefault(); pause(); }
@@ -1681,6 +1946,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   const keys = {};
   window.addEventListener("keydown", (e) => {
     keys[e.key] = true;
+    if ((e.key === " " || e.key === "e" || e.key === "E") && G.mode === "play") { e.preventDefault(); useAbility(); }
     if (e.key === "Escape" || e.key === "p" || e.key === "P") { if (G.mode === "play") pause(); else if (G.mode === "paused") act("resume"); }
     if ((e.key === " " || e.key === "Enter") && G.mode === "between" && RUN() && RUN().phase === "intro" && !scr.hidden) { e.preventDefault(); audio(); startLevel(); }
   });
@@ -1700,12 +1966,14 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     const run = RUN();
     if (run && run.gold !== lastGold) { lastGold = run.gold; $("gold").textContent = run.gold; }
     drawWorld();
+    refreshAbility();
     requestAnimationFrame(frame);
   }
 
   // test hook (lets automated checks drive the game without a screen)
-  window.__bridgeBlitz = { G, save, update, buildLevel, startLevel, act, newRun, levelClear, gateApply, gateBump, P };
+  window.__bridgeBlitz = { useAbility, PERKS, G, save, update, buildLevel, startLevel, act, newRun, levelClear, gateApply, gateBump, P };
 
+  checkAchievements(false);   // credit progress made before achievements existed
   resize();
   // idle scene behind the menus
   G.L = null; G.count = 6;

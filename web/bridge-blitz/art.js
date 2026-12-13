@@ -258,8 +258,67 @@ window.BBArt = (() => {
     radio: LOOKS.soldier,
   });
 
-  const FRAMES = 6;
   const BIG = { elite: true, boss: true };
+  Object.assign(LOOKS, {
+    rammer:   { main: "#9aa3b8", dark: "#5d6680", cloth: "#6a4a3a", skin: "#b98a6a" },
+    bombard:  { main: "#3c4252", dark: "#1f232e", cloth: "#d9642a", skin: "#f0bd92" },
+    warden:   { main: "#b9c3d8", dark: "#6d7894", cloth: "#44507a", skin: "#e8b08a" },
+    slime:    { main: "#3ed68a", dark: "#168a55", cloth: "#56e8a0", skin: "#c9f7dd" },
+    champion: { main: "#b05cf0", dark: "#6f2fa8", cloth: "#3b2f58", skin: "#e8b08a" },
+  });
+  Object.assign(PAINT, {
+    champion: (g, c, sw) => PAINT.elite(g, c, sw),
+    rammer(g, c, sw) {
+      legs(g, c, sw, 18, 18);
+      path(g, [[-30, -26], [-42, -66], [-24, -86], [24, -86], [42, -66], [30, -26]], c.cloth);
+      box(g, -28, -46, 56, 14, 5, c.dark, 3);
+      limb(g, -36, -68, -46, -34 - sw * 6, 18, c.skin); limb(g, 36, -68, 46, -34 + sw * 6, 18, c.skin);
+      for (const x of [-40, 40]) { oval(g, x, -72, 15, 13, c.main); path(g, [[x - 5, -82], [x, -98], [x + 5, -82]], "#f4f7fb", 3); }
+      oval(g, 0, -80, 27, 25, c.main);
+      face(g, -80, 26, true);
+      for (const k of [-1, 1]) path(g, [[k * 16, -98], [k * 44, -108], [k * 52, -132], [k * 30, -116], [k * 8, -104]], "#f6ecd2", 3.5);
+      path(g, [[-7, -72], [0, -104], [7, -72]], "#f6ecd2", 3.5);
+    },
+    bombard(g, c, sw) {
+      legs(g, c, sw * 0.6, 17, 17);
+      box(g, -34, -76, 68, 52, 24, c.cloth);
+      for (const x of [-22, -5, 12]) { oval(g, x + 5, -44, 9, 9, "#262a35", 3); box(g, x + 3, -57, 4, 6, 1, "#ffb52e", 2); }
+      limb(g, -32, -62, -44, -92, 14, c.skin); limb(g, 32, -62, 44, -40 + sw * 5, 14, c.skin);
+      oval(g, -46, -108, 18, 18, "#262a35"); box(g, -52, -132, 12, 9, 3, "#7d8494", 3); oval(g, -40, -135, 5, 5, "#ffb52e", 2);
+      oval(g, 0, -88, 21, 19, c.skin);
+      face(g, -86, 21, true);
+      path(g, [[-14, -78], [0, -73], [14, -78], [8, -62], [-8, -62]], "#5b3a24", 3);
+      dome(g, -96, 23, c);
+    },
+    warden(g, c, sw) {
+      legs(g, c, sw * 0.5, 17, 17);
+      box(g, -34, -80, 68, 56, 14, c.cloth);
+      path(g, [[-22, -74], [22, -74], [16, -40], [0, -30], [-16, -40]], c.main);
+      oval(g, 0, -58, 8, 8, "#5ab4ff", 3);
+      limb(g, -34, -68, -46, -36, 16, c.dark); limb(g, 34, -68, 46, -38, 16, c.dark);
+      box(g, 42, -112, 10, 80, 4, "#8a5a36", 3); box(g, 30, -122, 36, 26, 5, c.main, 3.5);
+      oval(g, -36, -74, 15, 12, c.main); oval(g, 36, -74, 15, 12, c.main);
+      box(g, -20, -116, 40, 38, 10, c.main);
+      box(g, -13, -102, 26, 8, 3, "#1b2440", 0);
+      g.fillStyle = "#ff5a4a"; g.fillRect(-9, -100, 5, 4); g.fillRect(4, -100, 5, 4);
+      path(g, [[-4, -116], [0, -138], [20, -126], [6, -116]], "#e8413c", 3);
+    },
+    slime(g, c, sw) {
+      const s = sw * 4;
+      g.beginPath();
+      g.moveTo(-52 - s, -2);
+      g.bezierCurveTo(-60 - s, -70 + s, -30, -112 + s, 0, -112 + s);
+      g.bezierCurveTo(30, -112 + s, 60 + s, -70 + s, 52 + s, -2);
+      g.quadraticCurveTo(0, 8, -52 - s, -2);
+      shape(g, c.cloth);
+      for (const [x, y, r] of [[-30, -28, 7], [32, -44, 5], [20, -18, 4]]) oval(g, x, y, r, r, "rgba(255,255,255,0.45)", 0);
+      face(g, -58 + s, 34, true);
+      path(g, [[-20, -106 + s], [-22, -130 + s], [-10, -118 + s], [0, -134 + s], [10, -118 + s], [22, -130 + s], [20, -106 + s]], "#ffd23f", 3.5);
+    },
+  });
+  Object.assign(BIG, { rammer: true, bombard: true, warden: true, slime: true, champion: true });
+
+  const FRAMES = 6;
   const sprites = new Map();
   // frame -1 is the standing pose
   function sprite(kind, frame, white) {
@@ -527,6 +586,7 @@ window.BBArt = (() => {
     add:  { a: "#35b6ff", b: "#1569d8", text: "#0b3f86" },
     mult: { a: "#5ff0a2", b: "#0d9c62", text: "#075236" },
     bad:  { a: "#ff6d6d", b: "#c81f36", text: "#7d0a1c" },
+    trade: { a: "#d08bff", b: "#7a2fc0", text: "#43106e" },
     none: { a: "#c3c9d4", b: "#7c8495", text: "#3b414e" },
   };
 

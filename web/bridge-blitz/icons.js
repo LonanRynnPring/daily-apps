@@ -46,6 +46,22 @@ window.BBIcons = (() => {
     toll: p("M4 12H36V23H4Z", "#ffcb2f") + p("M10 12L18 23M22 12L30 23", "none", 4) + p("M8 23V36M32 23V36", "none", 4),
     frenzy: c(20, 20, 16, "#ff6b5a") + p("M10 13L18 18M30 13L22 18", "none", 3) + c(15, 21, 2, I, 0) + c(25, 21, 2, I, 0) + p("M13 30Q20 23 27 30Z", "#fff", 1.8),
   };
+  Object.assign(G, {
+    goldrounds: bullet(8, 12) + c(27, 26, 10, "#ffd24a") + star(27, 26, 6, "#fff3a6"),
+    loaded: p("M5 12L20 5L35 12V28L20 35L5 28Z", "#fff") + p("M5 12L20 19L35 12M20 19V35", "none") + c(20, 12, 2.4, "#e8413c", 0) + c(12, 23, 2.4, I, 0) + c(28, 23, 2.4, I, 0),
+    grudge: p("M6 10L18 17M34 10L22 17", "none", 4) + c(20, 23, 13, "#ff6b5a") + c(15, 21, 2.2, I, 0) + c(25, 21, 2.2, I, 0) + p("M14 31Q20 25 26 31", "none", 3),
+    static: shield("#5ab4ff") + p("M23 8L13 22H19L16 33L28 17H21Z", "#ffe14d"),
+    scrapper: p("M4 24H36V34H4Z", "#ffcb2f") + p("M10 24L18 34M22 24L30 34", "none", 3.5) + line("M10 18L26 4", "#c99a5a", 4) + p("M22 3L36 15L30 21L18 9Z", "#aab6cc"),
+    trophy: p("M11 5H29V16Q28 25 20 26Q12 25 11 16Z", "#ffd24a") + p("M11 9H5Q5 18 13 19M29 9H35Q35 18 27 19", "none") + p("M17 26H23V31H29V36H11V31H17Z", "#c99a2a"),
+    adrenaline: p("M20 35Q3 24 5 13Q7 5 14 6Q18 6 20 11Q22 6 26 6Q33 5 35 13Q37 24 20 35Z", "#ff5a6a") + p("M22 9L13 22H19L17 31L28 17H21Z", "#fff"),
+    shrapnel: star(20, 20, 18, "#ff9a2f") + c(20, 20, 7, "#59627a") + c(7, 32, 3, "#e9edf5", 1.8) + c(34, 8, 3, "#e9edf5", 1.8),
+    cluster: [[12, 14], [27, 11], [22, 27]].map(([x, y]) => p(`M${x} ${y - 8}Q${x + 7} ${y - 3} ${x + 4} ${y + 6}H${x - 4}Q${x - 7} ${y - 3} ${x} ${y - 8}Z`, "#eef3fb") + p(`M${x - 3} ${y + 6}L${x} ${y + 12}L${x + 3} ${y + 6}Z`, "#ff7a2a", 1.6)).join(""),
+    ab_grenade: c(19, 24, 12, "#4f8f4a") + p("M14 8H24V14H14Z", "#aab6cc") + p("M23 8Q33 8 32 20", "none", 3) + p("M10 22H28M19 13V35", "none", 1.6),
+    ab_storm: bullet(4, 14) + bullet(16, 6) + bullet(28, 14) + p("M6 35H34", "none", 3),
+    ab_works: line("M9 31L27 13", "#e9edf5", 6) + p("M24 5Q35 3 36 14L30 12L27 17L22 12Z", "#e9edf5") + c(9, 31, 4, "#ffc933"),
+    ab_rally: c(20, 20, 17, "#fff") + p("M16 9H24V16H31V24H24V31H16V24H9V16H16Z", "#e8413c"),
+    ab_strike: p("M4 9L22 7L34 3L32 10L22 14L20 22L15 15Z", "#aab6cc") + star(27, 30, 8, "#ff9a2f") + star(11, 31, 6, "#ffd24a"),
+  });
   const svg = (id, cls) => `<svg class="ico ${cls || ""}" viewBox="0 0 40 40" aria-hidden="true">${G[id] || star(20, 21, 16, "#ffd24a")}</svg>`;
   return { svg, has: (id) => !!G[id] };
 })();
