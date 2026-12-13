@@ -6,12 +6,10 @@ window.BBMusic = (() => {
   const BASS = {
     menu:  "0 . . x . . 10 . 12 . x . 7 . . .   0 . . x . . 3 . 5 . x . 6 7 . .",
     level: "0 . 0 x . 12 . 10 . x 0 . 3 . 5 .   0 . 0 x . 12 . 10 7 . x 5 . 3 x 10",
-    boss:  "0 0 x 12 0 . 1 . 0 0 x 12 3 . 1 x   0 0 x 12 0 . 6 7 . 6 x 5 3 1 x 12",
   };
   const DRUMS = {
     menu:  { kick: "x.....x.x.......", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x." },
     level: { kick: "x..x..x.x.x..x..", snare: "....x..o.o..x..o", hat: "xoxoxoxoxoxoxoXo" },
-    boss:  { kick: "x..xx.x.x..xx.x.", snare: "....x..o....x.oo", hat: "xxxxxxXxxxxxxxXx" },
   };
   const TEMPO = 98;   // one pace everywhere; the busier drums and bass give levels their lift
   const parsed = {};
@@ -116,7 +114,7 @@ window.BBMusic = (() => {
       b.bass(t, root + shift + semis + (root < 28 ? 12 : 0), semis >= 12 ? dur * 1.2 : dur * 1.9, s % 4 === 0 || semis >= 12);
     }
     const lift = bar % 8 >= 6 ? 5 : 0, c = root + 36 + lift;
-    const stabs = name === "menu" ? [6, 14] : name === "boss" ? [2, 3, 10, 14] : [3, 6, 11, 14];
+    const stabs = name === "menu" ? [6, 14] : [3, 6, 11, 14];
     if (stabs.includes(s)) b.clav(t, [c + 3, c + 7, c + 10, c + 14], dur * (s === 14 ? 2 : 1.2));
     // a horn answer at the end of every other phrase
     if (name !== "menu" && bar % 4 === 3) {
@@ -125,14 +123,16 @@ window.BBMusic = (() => {
     }
   }
   const stepDur = () => 60 / TEMPO / 4;
-  const swing = (name, step) => (step % 2 ? stepDur() * (name === "boss" ? 0.08 : 0.18) : 0);
+  const swing = (step) => (step % 2 ? stepDur() * 0.18 : 0);
 
   let ac = null, live = null, timer = null, track = "menu", key = 0, step = 0, next = 0, enabled = true;
   function pump() {
     if (!ac || !enabled || ac.state !== "running") return;
     if (next < ac.currentTime) next = ac.currentTime + 0.05;   // after a stall, carry on from now
     while (next < ac.currentTime + 0.2) {
-      play(live, track, key, step, next + swing(track, step), stepDur());
+      // a new tune or key waits for the bar to finish, then starts from its top
+      if (queued && step % 16 === 0) { ({ name: track, key } = queued); queued = null; step = 0; }
+      play(live, track, key, step, next + swing(step), stepDur());
       next += stepDur();
       step++;
     }
@@ -146,9 +146,9 @@ window.BBMusic = (() => {
     enabled = on;
     if (live) live.out.gain.setTargetAtTime(on ? 0.5 : 0.0001, ac.currentTime, 0.03);
   }
+  let queued = null;
   function setTrack(name, k) {
-    if (name === track && k === key) return;
-    track = name; key = k; step = 0;
+    queued = name === track && k === key ? null : { name, key: k };
   }
   // muffle and quieten while the game is paused
   let ducked = false;
@@ -160,7 +160,7 @@ window.BBMusic = (() => {
   // render a stretch of a track into an offline context
   function render(context, name, seconds) {
     const b = band(context, context.destination), dur = stepDur();
-    for (let i = 0, t = 0.05; t < seconds - 0.3; i++, t += dur) play(b, name, 0, i, t + swing(name, i), dur);
+    for (let i = 0, t = 0.05; t < seconds - 0.3; i++, t += dur) play(b, name, 0, i, t + swing(i), dur);
   }
 
   return { start, setEnabled, setTrack, duck, render, state: () => ({ track, key, step, enabled }) };

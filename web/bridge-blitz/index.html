@@ -156,7 +156,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 <div class="screen" id="screen" hidden></div>
 
 <script src="art.js?v=7"></script>
-<script src="music.js?v=8"></script>
+<script src="music.js?v=9"></script>
 <script src="bosses.js?v=7"></script>
 <script src="extra.js?v=7"></script>
 <script src="scene.js?v=7"></script>
@@ -1635,8 +1635,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function scoreMusic() {
     const fighting = G.mode === "play" || G.mode === "paused";
     const run = RUN();
-    const boss = fighting && G.L && G.L.type === 2;
-    BBMusic.setTrack(fighting ? (boss ? "boss" : "level") : "menu", fighting && run ? [0, 0, 3, -2, 5, 1, -1, 2][(run.ante - 1) % 8] : 0);
+    BBMusic.setTrack(fighting ? "level" : "menu", fighting && run ? [0, 0, 3, -2, 5, 1, -1, 2][(run.ante - 1) % 8] : 0);
     BBMusic.duck(G.mode === "paused");
   }
   function tone(freq, dur, type, vol, slide) {
