@@ -112,7 +112,7 @@ const BEASTS = {
   }
 };
 
-const PLANT_ART = { birch: c => paintTree(c, "#f0b637"), berry: c => paintBush(c, "#5c8a38", "#ff5d7a"), stone: c => paintRock(c, "#a4a3b4"), stump: c => paintStump(c, "#8f5d31"),
+const PLANT_ART = { birch: c => paintTree(c, "#f0b637"), berry: c => paintBush(c, "#5c8a38", "#ff5d7a"), briar: c => paintBush(c, "#7d9a30", "#d9e86a"), stone: c => paintRock(c, "#a4a3b4"), stump: c => paintStump(c, "#8f5d31"),
   cap: c => paintShroom(c, "#e3589d"), reed: c => paintBush(c, "#62b889", "#fff2a8"), shell: c => paintRock(c, "#67a9a6"), lantern: c => paintShroom(c, "#58d8b0"),
   pine: c => paintTree(c, "#3f7f86", true), shard: c => paintCrystal(c, "#8fd8ff"), holly: c => paintBush(c, "#3f7f6c", "#e8455c"), drift: c => paintStump(c, "#8d7468"),
   snag: c => paintStump(c, "#453033"), obsid: c => paintCrystal(c, "#8a57dd"), ashcap: c => paintShroom(c, "#ff7a3d"), glow: c => paintBush(c, "#8c4430", "#ffc14d"),

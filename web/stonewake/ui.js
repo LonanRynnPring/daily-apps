@@ -518,14 +518,16 @@ window.addEventListener("pagehide", writeSave);
 let last = performance.now(), miniClock = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
-  if (!paused) { step(dt); sounds(); }
-  draw(now / 1000, dt);
-  if (started) {
-    hud();
-    if ((miniClock += dt) > 0.15) { miniClock = 0; drawMini(); }
-    if (now - lastSave > 3000) { lastSave = now; writeSave(); }
-  }
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); // first, so one bad frame can never stop the game
+  try {
+    if (!paused) { step(dt); sounds(); }
+    draw(now / 1000, dt);
+    if (started) {
+      hud();
+      if ((miniClock += dt) > 0.15) { miniClock = 0; drawMini(); }
+      if (now - lastSave > 3000) { lastSave = now; writeSave(); }
+    }
+  } catch (e) { if (window.console) console.error(e); }
 }
 try { musicOff = !!localStorage.getItem(KEY + "-nomusic"); muted = !!localStorage.getItem(KEY + "-muted"); } catch (e) { /* private mode */ }
 resize();
