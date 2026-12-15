@@ -461,7 +461,7 @@ function showMap() {
 }
 
 function showMenu() {
-  open("menu", header("Paused") + "<p>Each creature and plant is weak to one damage type (1.6× damage) and tough against another (0.6×). Carry a mix.</p>" +
+  open("menu", header("Paused") + "<p>Many creatures and plants are weak to one damage type (1.6× damage), and a few later ones resist another (0.6×). Foes always keep the same weakness and bonus, and live in the same places. Carry a mix.</p>" +
     '<button class="btn dark" id="journal">Memories (' + memories().length + ')</button><button class="btn dark" id="mus">Music: ' + (musicOff ? "off" : "on") + '</button><button class="btn dark" id="snd">Sound effects: ' + (muted ? "off" : "on") + '</button><button class="btn dark" id="title">Title screen</button>');
   $("mus").onclick = () => { musicOff = !musicOff; try { localStorage.setItem(KEY + "-nomusic", musicOff ? "1" : ""); } catch (e) { /* private mode */ } wake(); showMenu(); };
   $("snd").onclick = () => { muted = !muted; try { localStorage.setItem(KEY + "-muted", muted ? "1" : ""); } catch (e) { /* private mode */ } showMenu(); };

@@ -64,7 +64,7 @@ const BOSSES = [
   { n: "The Unlit Lantern", z: 4, at: "lantern",  hp: 600000,  dmg: 2200, weak: "pierce", col: "#6a5fd0", weapon: "lantern" },
   { n: "The Mason's Shadow",z: 4, at: "shade",    hp: 850000,  dmg: 2600, weak: "crush",  col: "#57507f", weapon: "chisel" },
   { n: "The Pale Visitor",  z: 4, at: "visitor",  hp: 2200000, dmg: 4000, weak: null,     col: "#e8e4ff", weapon: "pale", final: true }
-].map((b, i) => Object.assign(b, { id: i, x: PT[b.at][0], y: PT[b.at][1], resist: b.weak === "cleave" ? "crush" : b.weak === "crush" ? "pierce" : b.weak ? "cleave" : null }));
+].map((b, i) => Object.assign(b, { id: i, x: PT[b.at][0], y: PT[b.at][1], resist: b.z < 3 || !b.weak ? null : b.weak === "cleave" ? "crush" : b.weak === "crush" ? "pierce" : "cleave" }));
 
 /* Attack = base x level. You gain a level each time its guardian falls. */
 const WEAPONS = {
@@ -99,34 +99,78 @@ function rollBonus(z, rnd) {
   return { give: ["cleave", "pierce", "crush"][Math.min(2, Math.floor((q - 0.46) / 0.18))], amt: Z.atk[z] };
 }
 
-/* What a foe looks like and what it is weak to. Bonuses are rolled separately. */
+/* What a foe looks like and what it is weak to. Bonuses are rolled once per spawn point.
+   Weakness follows the weapons: the Flint Hatchet (cleave) is all you have in Birchwood, so
+   everything there is weak to cleave or to nothing. Pierce foes appear on the approach to Old
+   Antler (who drops the first spear), crush foes on the approach to the Mirelord (the first
+   maul). Resistances are rare and only turn up from Frostfell on. */
 const KINDS = {
-  birch:   { z: 0, look: "tree",    hp: 1,     weak: "cleave", resist: "pierce", col: "#e8b33c" },
-  berry:   { z: 0, look: "bush",    hp: 1.1,  weak: "pierce", resist: "crush",  col: "#557a34" },
-  stone:   { z: 0, look: "rock",    hp: 1.6,  weak: "crush",  resist: "cleave", col: "#9a9aa8" },
-  stump:   { z: 0, look: "stump",   hp: 1.3, weak: "cleave", resist: "crush",  col: "#8b5a2b" },
-  burr:    { z: 0, look: "beast",   hp: 1.2, weak: "pierce", resist: "cleave", col: "#a5683a", enemy: true },
-  cap:     { z: 1, look: "shroom",  hp: 1,     weak: "cleave", resist: "crush",  col: "#e0589b" },
-  reed:    { z: 1, look: "bush",    hp: 1,   weak: "cleave", resist: "pierce", col: "#7fd19b" },
-  shell:   { z: 1, look: "rock",    hp: 1.5,  weak: "crush",  resist: "pierce", col: "#6aa0a0" },
-  lantern: { z: 1, look: "shroom",  hp: 1.2,  weak: "pierce", resist: "cleave", col: "#8ef0c0" },
-  toad:    { z: 1, look: "beast",   hp: 1.3, weak: "pierce", resist: "crush",  col: "#6fbf4a", enemy: true },
-  pine:    { z: 2, look: "tree",    hp: 1,     weak: "cleave", resist: "pierce", col: "#5f8f9a" },
+  birch:   { z: 0, look: "tree",    hp: 1,    weak: "cleave", resist: null, col: "#e8b33c" },
+  stump:   { z: 0, look: "stump",   hp: 1.3,  weak: "cleave", resist: null, col: "#8b5a2b" },
+  stone:   { z: 0, look: "rock",    hp: 1.6,  weak: null,     resist: null, col: "#9a9aa8" },
+  berry:   { z: 0, look: "bush",    hp: 1.1,  weak: null,     resist: null, col: "#557a34" },
+  burr:    { z: 0, look: "beast",   hp: 1.2,  weak: "cleave", resist: null, col: "#a5683a", enemy: true },
+  briar:   { z: 0, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#8fae3a" },
+  cap:     { z: 1, look: "shroom",  hp: 1,    weak: "cleave", resist: null, col: "#e0589b" },
+  reed:    { z: 1, look: "bush",    hp: 1,    weak: null,     resist: null, col: "#7fd19b" },
+  lantern: { z: 1, look: "shroom",  hp: 1.2,  weak: "pierce", resist: null, col: "#8ef0c0" },
+  toad:    { z: 1, look: "beast",   hp: 1.3,  weak: "pierce", resist: null, col: "#6fbf4a", enemy: true },
+  shell:   { z: 1, look: "rock",    hp: 1.5,  weak: "crush",  resist: null, col: "#6aa0a0" },
+  pine:    { z: 2, look: "tree",    hp: 1,    weak: "cleave", resist: null, col: "#5f8f9a" },
   shard:   { z: 2, look: "crystal", hp: 1.4,  weak: "crush",  resist: "cleave", col: "#8fd8ff" },
-  holly:   { z: 2, look: "bush",    hp: 1.1,  weak: "pierce", resist: "crush",  col: "#4d8a78" },
-  drift:   { z: 2, look: "stump",   hp: 1.2, weak: "cleave", resist: "crush",  col: "#a68a78" },
-  wolf:    { z: 2, look: "beast",   hp: 1.3, weak: "pierce", resist: "cleave", col: "#e8eef8", enemy: true },
-  snag:    { z: 3, look: "stump",   hp: 1,   weak: "cleave", resist: "pierce", col: "#3a2a2a" },
+  holly:   { z: 2, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#4d8a78" },
+  drift:   { z: 2, look: "stump",   hp: 1.2,  weak: null,     resist: null, col: "#a68a78" },
+  wolf:    { z: 2, look: "beast",   hp: 1.3,  weak: "pierce", resist: null, col: "#e8eef8", enemy: true },
+  snag:    { z: 3, look: "stump",   hp: 1,    weak: "cleave", resist: null, col: "#3a2a2a" },
   obsid:   { z: 3, look: "crystal", hp: 1.4,  weak: "crush",  resist: "cleave", col: "#7a4ad0" },
-  ashcap:  { z: 3, look: "shroom",  hp: 1.1,   weak: "cleave", resist: "crush",  col: "#ff7a45" },
-  glow:    { z: 3, look: "bush",    hp: 1.1,  weak: "pierce", resist: "crush",  col: "#c9633a" },
-  imp:     { z: 3, look: "beast",   hp: 1.3, weak: "pierce", resist: "crush",  col: "#ff5a4a", enemy: true },
-  starcap: { z: 4, look: "shroom",  hp: 1,     weak: "cleave", resist: "crush",  col: "#6f7bff" },
+  ashcap:  { z: 3, look: "shroom",  hp: 1.1,  weak: null,     resist: null, col: "#ff7a45" },
+  glow:    { z: 3, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#c9633a" },
+  imp:     { z: 3, look: "beast",   hp: 1.3,  weak: "pierce", resist: "crush", col: "#ff5a4a", enemy: true },
+  starcap: { z: 4, look: "shroom",  hp: 1,    weak: "cleave", resist: null, col: "#6f7bff" },
   prism:   { z: 4, look: "crystal", hp: 1.3,  weak: "crush",  resist: "cleave", col: "#ffd9f4" },
-  echo:    { z: 4, look: "bush",    hp: 1.1,  weak: "pierce", resist: "crush",  col: "#4a4fa8" },
-  plinth:  { z: 4, look: "stump",   hp: 1.2, weak: "cleave", resist: "pierce", col: "#55507a" },
-  moth:    { z: 4, look: "beast",   hp: 1.3, weak: "pierce", resist: "cleave", col: "#cfc8ff", enemy: true }
+  echo:    { z: 4, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#4a4fa8" },
+  plinth:  { z: 4, look: "stump",   hp: 1.2,  weak: null,     resist: null, col: "#55507a" },
+  moth:    { z: 4, look: "beast",   hp: 1.3,  weak: "pierce", resist: null, col: "#cfc8ff", enemy: true }
 };
+
+/* Where things spawn: [kind, from, to, how far along (0..1), count, shape].
+   Shapes: line = single file along the route, ring = a cluster, wall = side by side across it. */
+const GROUPS = [
+  // Birchwood: the west way is all birch and stumps, the east way is stone, berries and burrs
+  ["birch", "w1", "w2", 0.5, 4, "line"], ["stump", "w2", "w3", 0.45, 3, "ring"],
+  ["stone", "e1", "e2", 0.5, 3, "ring"], ["berry", "e2", "e3", 0.2, 3, "wall"], ["burr", "e2", "e3", 0.62, 2, "ring"],
+  ["briar", "w3", "antler", 0.3, 3, "line"], ["briar", "e3", "antler", 0.3, 3, "line"],
+  // Glowmire
+  ["cap", "mspring", "mmid", 0.5, 3, "line"], ["reed", "mmid", "mne", 0.3, 4, "ring"], ["toad", "mmid", "mne", 0.75, 3, "ring"],
+  ["lantern", "mmid", "mc", 0.5, 3, "line"], ["cap", "mc", "mnw", 0.5, 3, "ring"], ["reed", "mne", "widow", 0.4, 3, "wall"],
+  ["shell", "mw", "mire", 0.35, 3, "ring"], ["shell", "mire", "mnw", 0.55, 3, "ring"], ["toad", "mspring", "mw", 0.5, 2, "ring"],
+  ["lantern", "mnw", "mtop", 0.5, 3, "line"],
+  // Frostfell
+  ["pine", "fspring", "f1", 0.5, 4, "line"], ["holly", "f1", "f2", 0.5, 3, "ring"], ["wolf", "f1", "hoar", 0.4, 3, "ring"],
+  ["shard", "fspring", "fw", 0.5, 3, "ring"], ["drift", "fw", "king", 0.4, 3, "line"], ["pine", "f2", "f3", 0.5, 3, "ring"],
+  ["wolf", "f3", "king", 0.4, 2, "ring"], ["shard", "hoar", "f4", 0.5, 3, "wall"], ["holly", "f2", "f4", 0.5, 3, "line"],
+  ["drift", "f4", "ftop", 0.5, 3, "ring"],
+  // Cinder Reach
+  ["snag", "cspring", "c1", 0.5, 4, "line"], ["glow", "c1", "slag", 0.4, 3, "ring"], ["ashcap", "cspring", "ce", 0.62, 3, "wall"],
+  ["imp", "ce", "twins", 0.4, 3, "ring"], ["obsid", "c1", "c2", 0.5, 3, "ring"], ["snag", "c2", "c3", 0.5, 3, "line"],
+  ["glow", "twins", "c3", 0.5, 3, "ring"], ["imp", "c3", "colossus", 0.3, 2, "ring"], ["ashcap", "c1", "slag", 0.12, 3, "ring"],
+  // Starless Vault
+  ["starcap", "vspring", "vw", 0.5, 3, "line"], ["moth", "vw", "lantern", 0.3, 3, "ring"], ["echo", "vspring", "ve", 0.5, 3, "ring"],
+  ["prism", "ve", "shade", 0.45, 3, "wall"], ["plinth", "vspring", "vmid", 0.68, 3, "line"], ["starcap", "lantern", "vnw", 0.5, 3, "ring"],
+  ["moth", "shade", "vne", 0.5, 3, "ring"], ["echo", "vmid", "visitor", 0.4, 3, "line"], ["plinth", "vnw", "visitor", 0.5, 3, "ring"]
+];
+/** Positions for one group, as [x, y] pairs. */
+function groupSpots(g) {
+  const [, a, b, t, n, shape] = g, [ax, ay] = PT[a], [bx, by] = PT[b], len = dist(ax, ay, bx, by);
+  const ux = (bx - ax) / len, uy = (by - ay) / len, cx = ax + (bx - ax) * t, cy = ay + (by - ay) * t, out = [];
+  for (let i = 0; i < n; i++) {
+    const o = i - (n - 1) / 2;
+    if (shape === "line") out.push([cx + ux * o * 58, cy + uy * o * 58]);
+    else if (shape === "wall") out.push([cx - uy * o * 58, cy + ux * o * 58]);
+    else { const ang = i / n * 6.2832 + 0.5; out.push([cx + Math.cos(ang) * 40, cy + Math.sin(ang) * 40]); }
+  }
+  return out;
+}
 
 /* The story, told one memory at a time. Index 0 to 6 follow the shards. */
 const STORY = [
@@ -238,30 +282,17 @@ function freshSave() {
     springs: [0], spring: 0, x: 900, y: 4600, hp: 0, chestT: null, seenDoor: false, time: 0, deaths: 0, kills: 0 };
 }
 
-function makeNode(kind, x, y) {
+function makeNode(kind, x, y, rnd) {
   const k = KINDS[kind], hp = Math.round(Z.hp[k.z] * k.hp);
-  return Object.assign({ kind, k, x, y, hx: x, hy: y, r: 24, hp, max: hp, t: 0, cd: 1, hit: 0 }, rollBonus(k.z, Math.random));
+  return Object.assign({ kind, k, x, y, hx: x, hy: y, r: 24, hp, max: hp, t: 0, cd: 1, hit: 0 }, rollBonus(k.z, rnd));
 }
 
+/** Every spawn point keeps its kind, weakness and bonus for good. */
 function buildWorld() {
   const rnd = mulberry(4321);
   nodes = []; chests = [];
   for (const k of NOOKS) chests.push({ x: PT[k][0], y: PT[k][1], z: PT[k][3], t: 0 });
-  const clear = (x, y) => SPRINGS.every(s => dist(x, y, s.x, s.y) > 150)
-    && BOSSES.every(b => dist(x, y, b.x, b.y) > 150)
-    && nodes.every(n => dist(x, y, n.hx, n.hy) > 92)
-    && chests.every(c => dist(x, y, c.x, c.y) > 55);
-  ZONES.forEach((zone, z) => {
-    const kinds = Object.keys(KINDS).filter(k => KINDS[k].z === z);
-    const paths = PATHS.filter(p => !p.gate && PT[p.a][3] === z);
-    let made = 0;
-    for (let tries = 0; tries < 3000 && made < 48; tries++) {
-      const p = paths[Math.floor(rnd() * paths.length)], t = rnd(), side = (rnd() - 0.5) * 2 * (p.w - 30);
-      const [ax, ay] = PT[p.a], [bx, by] = PT[p.b], len = dist(ax, ay, bx, by);
-      const x = ax + (bx - ax) * t - (by - ay) / len * side, y = ay + (by - ay) * t + (bx - ax) / len * side;
-      if (clear(x, y)) { nodes.push(makeNode(kinds[made % kinds.length], x, y)); made++; }
-    }
-  });
+  for (const g of GROUPS) for (const [x, y] of groupSpots(g)) nodes.push(makeNode(g[0], x, y, rnd));
 }
 
 /** A guardian at its current rank: tougher each time it has been beaten. */
@@ -412,7 +443,7 @@ function step(dt) {
     if (n.t > 0) {
       n.t -= dt;
       if (n.boss) S.bt[n.boss.id] = Math.max(0, n.t);
-      if (n.t <= 0) { n.t = 0; n.hp = n.max; if (!n.boss) Object.assign(n, rollBonus(n.k.z, Math.random)); }
+      if (n.t <= 0) { n.t = 0; n.hp = n.max; }
       continue;
     }
     n.hit = Math.max(0, n.hit - dt);
