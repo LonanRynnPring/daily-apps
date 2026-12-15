@@ -4,7 +4,7 @@ const KEY = "stonewake-save-2";
 const $ = id => document.getElementById(id);
 const view = $("view"), g = view.getContext("2d");
 const mini = $("mini"), mg = mini.getContext("2d");
-let W = 0, H = 0, DPR = 1, scale = 1, cam = { x: 900, y: 4600 };
+let W = 0, H = 0, DPR = 1, scale = 1, cam = { x: 300, y: 4250 };
 let vignette = null;
 let paused = true, started = false, muted = false, stick = null, shake = 0, lastSave = 0, panelName = "";
 
@@ -51,7 +51,7 @@ function showStory() {
   const i = stories.shift();
   writeSave();
   open("story", "<h2>" + STORY[i][0] + "</h2><p style='font-size:17px'>" + STORY[i][1] + "</p>" +
-    (i === 7 ? "<p style='color:#4ff0d8'>The Starless Vault is open beyond the summit. New weapons wait at the forge.</p>" : "") + "<button class='btn' data-next>Continue</button>");
+    (i === 7 ? "<p style='color:#4ff0d8'>The Starless Vault is open beyond the door. New weapons wait at the forge.</p>" : "") + "<button class='btn' data-next>Continue</button>");
   on("[data-next]", () => stories.length ? showStory() : close());
 }
 function showJournal() {
@@ -80,51 +80,91 @@ function strokePath(p, extra, col) {
   g.strokeStyle = col; g.lineWidth = (p.w + extra) * 2; g.lineCap = "round";
   g.beginPath(); g.moveTo(PT[p.a][0], PT[p.a][1]); g.lineTo(PT[p.b][0], PT[p.b][1]); g.stroke();
 }
-function drawGround(vx0, vy0, vx1, vy1) {
-  const step = 72;
-  const seen = (y0, y1) => y1 > vy0 && y0 < vy1;
-  // the wilds between the routes
-  for (let zi = 0; zi < ZONES.length; zi++) {
-    const z = ZONES[zi];
-    if (!seen(z.y0 - 90, z.y1 + 90)) continue;
-    g.fillStyle = z.wild; g.fillRect(-300, z.y0, WORLD.w + 600, z.y1 - z.y0);
+const rrect = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
+const ROOFS = ["#c4573a", "#4f7bb5", "#8f5ab0", "#d1a03a", "#3e8a5a", "#b5503f"], WALLS = ["#f0e4c8", "#e8d6ae", "#f4eadb", "#eadfc2"];
+function drawHouse(x, y, i) {
+  const roof = ROOFS[i % ROOFS.length], wall = WALLS[i % WALLS.length];
+  ell(x, y + 58, 100, 16, "rgba(0,0,0,.25)");
+  g.fillStyle = INK; g.fillRect(x - 84, y - 34, 168, 90);
+  g.fillStyle = wall; g.fillRect(x - 80, y - 30, 160, 82);
+  g.fillStyle = tone_(wall, 0.85); g.fillRect(x - 80, y + 36, 160, 16);
+  poly([x - 100, y - 24, x - 66, y - 84, x + 66, y - 84, x + 100, y - 24], INK);
+  poly([x - 94, y - 28, x - 62, y - 79, x + 62, y - 79, x + 94, y - 28], roof);
+  poly([x - 94, y - 28, x - 62, y - 79, x - 40, y - 79, x - 70, y - 28], tone_(roof, 0.82));
+  for (let r = 1; r < 4; r++) { g.strokeStyle = "rgba(0,0,0,.18)"; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 96 + r * 6, y - 28 - r * 12.5 + 12); g.lineTo(x + 96 - r * 6, y - 28 - r * 12.5 + 12); g.stroke(); }
+  g.fillStyle = INK; g.fillRect(x + 30, y - 98, 22, 36); g.fillStyle = "#9a6b52"; g.fillRect(x + 33, y - 95, 16, 30);
+  g.fillStyle = INK; g.fillRect(x - 18, y + 4, 36, 48); g.fillStyle = "#7a4a2c"; g.fillRect(x - 15, y + 7, 30, 45); ell(x + 9, y + 31, 2.5, 2.5, "#ffd66b");
+  for (const s of [-1, 1]) { g.fillStyle = INK; g.fillRect(x + s * 50 - 15, y - 12, 30, 30); g.fillStyle = "#9fd8f0"; g.fillRect(x + s * 50 - 12, y - 9, 24, 24); g.fillStyle = "#fff"; g.fillRect(x + s * 50 - 1, y - 9, 2, 24); g.fillRect(x + s * 50 - 12, y + 2, 24, 2); }
+}
+function drawLake() {
+  const L = LAKE;
+  ell(L.x, L.y + 8, L.rx + 18, L.ry + 18, INK); ell(L.x, L.y, L.rx + 8, L.ry + 8, "#e9f4fb"); ell(L.x, L.y, L.rx, L.ry, "#8fc3e3");
+  ell(L.x - 30, L.y - 30, L.rx - 40, L.ry - 40, "#a9d6ee"); ell(L.x - 70, L.y - 70, L.rx - 150, L.ry - 150, "#c4e6f6");
+  g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 3; g.lineCap = "round";
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7 + 0.3, r1 = 40 + hash(i, 1) * 90, x = L.x + Math.cos(a) * r1, y = L.y + Math.sin(a) * r1 * 0.85;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 30 + hash(i, 2) * 40, y - 12 + hash(i, 3) * 24); g.lineTo(x + 60 + hash(i, 4) * 40, y + hash(i, 5) * 30); g.stroke();
   }
+}
+function blockedWild(x, y) {
+  for (const h of HOUSES) if (Math.abs(x - h[0]) < 190 && Math.abs(y - h[1]) < 140) return true;
+  return ((x - LAKE.x) / (LAKE.rx + 50)) ** 2 + ((y - LAKE.y) / (LAKE.ry + 50)) ** 2 < 1;
+}
+function drawGround(vx0, vy0, vx1, vy1) {
+  const inView = (x0, y0, x1, y1) => x1 > vx0 && x0 < vx1 && y1 > vy0 && y0 < vy1;
+  const fillZones = () => {
+    for (const z of ZONES) {
+      let [x0, y0, x1, y1] = z.rect;
+      if (x0 <= 0) x0 = -700; if (y0 <= 0) y0 = -700; if (x1 >= WORLD.w) x1 = WORLD.w + 700; if (y1 >= WORLD.h) y1 = WORLD.h + 700;
+      if (inView(x0, y0, x1, y1)) { g.fillStyle = z.wild; g.fillRect(x0, y0, x1 - x0, y1 - y0); }
+    }
+  };
+  fillZones();
+  // the wilds between the routes
   for (let y = Math.floor(vy0 / 56) * 56; y < vy1 + 80; y += 56)
     for (let x = Math.floor(vx0 / 62) * 62 - 62; x < vx1 + 62; x += 62) {
-      if (y <= WORLD.top || y >= WORLD.h + 56) continue;
       const h = hash(x, y), h2 = hash(y, x), px = x + h2 * 44 + ((y / 56) % 2) * 31, py = y + h * 34;
-      if (h > 0.86) continue;
-      stamp(g, wildSprite(zoneAt(clamp(y, WORLD.top + 1, WORLD.h - 1)), h2 < 0.45 ? 0 : h2 < 0.82 ? 1 : 2), px, py);
+      if (h > 0.86 || blockedWild(px, py)) continue;
+      const z = zoneAt(clamp(px, 1, WORLD.w - 1), clamp(py, 1, WORLD.h - 1));
+      if (z === 3 && h2 > 0.9) { // glowing cracks in the canyon floor
+        g.strokeStyle = "rgba(255,130,50,.5)"; g.lineWidth = 3; g.lineCap = "round"; g.beginPath(); g.moveTo(px, py); g.lineTo(px + 22, py + 7); g.lineTo(px + 38, py - 3); g.stroke(); continue;
+      }
+      stamp(g, wildSprite(z, h2 < 0.45 ? 0 : h2 < 0.82 ? 1 : 2), px, py);
     }
-  g.globalAlpha = 0.45;
-  for (const z of ZONES) if (seen(z.y0, z.y1)) { g.fillStyle = z.wild; g.fillRect(-300, z.y0, WORLD.w + 600, z.y1 - z.y0); }
-  g.globalAlpha = 1;
-  if (vy0 < WORLD.top) { g.fillStyle = ZONES[4].wild; g.fillRect(-300, vy0, WORLD.w + 600, WORLD.top - vy0); }
-  if (vy1 > WORLD.h) { g.fillStyle = ZONES[0].wild; g.fillRect(-300, WORLD.h, WORLD.w + 600, vy1 - WORLD.h); }
-  // routes: a dark rim first, then the ground, so junctions join up cleanly
-  const near = (a, b, m) => seen(Math.min(a, b) - m, Math.max(a, b) + m);
+  g.globalAlpha = 0.45; fillZones(); g.globalAlpha = 1;
+  if (inView(LAKE.x - LAKE.rx - 30, LAKE.y - LAKE.ry - 30, LAKE.x + LAKE.rx + 30, LAKE.y + LAKE.ry + 30)) drawLake();
+  for (const h of HOUSES) if (inView(h[0] - 200, h[1] - 150, h[0] + 200, h[1] + 150)) {
+    g.fillStyle = INK; rrect(h[0] - 176, h[1] - 126, 352, 252, 28); g.fill();
+    g.fillStyle = "#79974a"; rrect(h[0] - 170, h[1] - 120, 340, 240, 24); g.fill();
+    g.fillStyle = "#8aa95a"; for (let i = 0; i < 14; i++) g.fillRect(h[0] - 160 + hash(i, h[0]) * 320, h[1] - 110 + hash(h[1], i) * 220, 6, 3);
+  }
   // routes: outline, a lighter verge, then textured ground, so junctions join up cleanly
   for (const layer of [0, 1, 2]) {
     const extra = [11, 7, -3][layer];
     const paint = z => layer === 0 ? INK : layer === 1 ? tone_(ZONES[z].ground, 0.72) : groundTile(g, z, ZONES[z].ground);
     for (const p of PATHS) {
-      if (!near(PT[p.a][1], PT[p.b][1], 250)) continue;
+      const [ax, ay] = PT[p.a], [bx, by] = PT[p.b], m = p.w + 20;
+      if (!inView(Math.min(ax, bx) - m, Math.min(ay, by) - m, Math.max(ax, bx) + m, Math.max(ay, by) + m)) continue;
       strokePath(p, extra, paint(PT[p.b][3]));
     }
     for (const k in PT) {
       const [x, y, r, z] = PT[k];
-      if (r && seen(y - r - 14, y + r + 14)) ell(x, y, r + extra, r + extra, paint(z));
+      if (r && inView(x - r - 14, y - r - 14, x + r + 14, y + r + 14)) ell(x, y, r + extra, r + extra, paint(z));
     }
   }
-  PATHS.forEach(p => {
-    if (!p.gate) return;
-    const i = p.gate - 1, y = RIDGES[i], [x] = onPath(p, PT[p.a][0], y);
-    if (y < vy0 - 120 || y > vy1 + 120) return;
+  HOUSES.forEach((h, i) => { if (inView(h[0] - 110, h[1] - 110, h[0] + 110, h[1] + 70)) drawHouse(h[0], h[1], i); });
+  GATES.forEach(([x, y], i) => {
+    if (!inView(x - 140, y - 140, x + 140, y + 140)) return;
+    const p = PATHS.find(q => q.gate === i + 1), horiz = Math.abs(PT[p.b][0] - PT[p.a][0]) > Math.abs(PT[p.b][1] - PT[p.a][1]);
     const open = gateOpen(i);
-    for (const s of [-1, 1]) { const px = x + s * (p.w + 6); g.fillStyle = "#2d2c3f"; g.fillRect(px - 9, y - 56, 18, 80); ell(px, y - 58, 11, 11, open ? "#4ff0d8" : "#d8434f"); }
+    for (const s of [-1, 1]) {
+      const px = horiz ? x : x + s * (p.w + 6), py = horiz ? y + s * (p.w + 6) : y;
+      g.fillStyle = "#2d2c3f"; g.fillRect(px - 9, py - 56, 18, 80); ell(px, py - 58, 11, 11, open ? "#4ff0d8" : "#d8434f");
+    }
     if (!open) {
-      g.fillStyle = "rgba(216,67,79,.6)"; g.fillRect(x - p.w, y - 28, p.w * 2, 46);
-      label(i === 3 ? "🔒 The sealed door" : "🔒 " + ZONES[i + 1].name + ": " + shards() + "/" + ZONES[i + 1].need + " shards", x, y + 2, 15, "#fff");
+      g.fillStyle = "rgba(216,67,79,.6)";
+      if (horiz) g.fillRect(x - 23, y - p.w, 46, p.w * 2); else g.fillRect(x - p.w, y - 28, p.w * 2, 46);
+      label(i === 3 ? "🔒 The sealed door" : "🔒 " + ZONES[i + 1].name + ": " + shards() + "/" + ZONES[i + 1].need + " shards", x, horiz ? y - p.w - 74 : y + 2, 15, "#fff");
     }
   });
 }
@@ -203,8 +243,14 @@ function drawNode(n, t) {
   const wob = n.hit > 0 ? Math.sin(n.hit * 90) * 3 : 0;
   if (n.boss) { g.save(); g.translate(wob, 0); drawBoss(n, t); g.restore(); }
   else {
-    const alive = n.k.enemy, breathe = alive ? Math.sin(t * 6 + n.x) : Math.sin(t * 1.3 + n.x) * 0.3;
-    stamp(g, foeSprite(n.kind, n.k.look, n.k.col), n.x + wob, n.y + (n.kind === "moth" || n.kind === "imp" ? breathe * 4 - 6 : 0), alive && hero.x < n.x, 1 - breathe * 0.02, 1 + breathe * 0.035);
+    const k0 = n.k, alive = n.k.enemy, breathe = alive ? Math.sin(t * 6 + n.x) : Math.sin(t * 1.3 + n.x) * 0.3;
+    const walker = alive && k0.look !== "beast", hop = walker && n.mv ? -Math.abs(Math.sin(t * 11 + n.x)) * 7 : 0;
+    stamp(g, foeSprite(n.kind, n.k.look, n.k.col), n.x + wob, n.y + hop + (n.kind === "moth" || n.kind === "imp" ? breathe * 4 - 6 : 0), alive && hero.x < n.x, 1 - breathe * 0.02, 1 + breathe * 0.035);
+    if (walker) { // plants and rocks that move wear angry eyes
+      const ey = n.y + hop + ({ tree: -46, bush: -20, rock: -18, stump: -24, shroom: -26, crystal: -32 }[k0.look] || -22), look = clamp((hero.x - n.x) / 60, -1, 1) * 2;
+      for (const s of [-1, 1]) { ell(n.x + s * 8, ey, 5.5, 6.5, INK); ell(n.x + s * 8, ey, 4.2, 5.2, "#fff"); ell(n.x + s * 8 + look, ey + 1, 2.2, 2.6, "#d8232f"); }
+      g.strokeStyle = INK; g.lineWidth = 3; g.lineCap = "round"; g.beginPath(); g.moveTo(n.x - 15, ey - 11); g.lineTo(n.x - 3, ey - 6); g.moveTo(n.x + 15, ey - 11); g.lineTo(n.x + 3, ey - 6); g.stroke();
+    }
   }
   const top = n.y - (n.boss ? 118 : n.k.look === "tree" ? 74 : 58);
   const k = n.k, d = dist(n.x, n.y, hero.x, hero.y), near = d < 230;
@@ -228,7 +274,7 @@ function drawNode(n, t) {
 
 function draw(t, dt) {
   const tx = clamp(hero.x, W / scale / 2, WORLD.w - W / scale / 2);
-  const ty = clamp(hero.y - 20, (won() ? WORLD.top : 0) + H / scale / 2 - 90, WORLD.h - H / scale / 2 + 80); // small margin so the HUD never hides the golem
+  const ty = clamp(hero.y - 20, H / scale / 2 - 90, WORLD.h - H / scale / 2 + 80); // small margin so the HUD never hides the golem
   const ease = Math.min(1, dt * 9);
   if (dist(cam.x, cam.y, tx, ty) > 600) { cam.x = tx; cam.y = ty; }
   cam.x += (tx - cam.x) * ease; cam.y += (ty - cam.y) * ease;
@@ -274,7 +320,7 @@ function draw(t, dt) {
   }
   // joystick
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawWeather(g, zoneAt(hero.y), t, W, H, cam.x * scale, cam.y * scale);
+  drawWeather(g, zoneAt(hero.x, hero.y), t, W, H, cam.x * scale, cam.y * scale);
   if (!vignette || vignette.W !== W || vignette.H !== H) {
     const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
     v.addColorStop(0, "rgba(10,8,24,0)"); v.addColorStop(1, "rgba(10,8,24,.38)");
@@ -294,23 +340,24 @@ function draw(t, dt) {
 
 /** Shared by the corner minimap (a window around the hero) and the full map. */
 function drawMap(c, ox, oy, s, full) {
-  const vault = won(), shown = y => vault || y > 0;
+  const vault = won(), shown = (x, y) => vault || zoneAt(x, y) < 4;
   c.lineCap = "round";
+  ZONES.forEach((z, i) => { if (i < 4 || vault) { c.fillStyle = z.wild; c.fillRect((z.rect[0] - ox) * s, (z.rect[1] - oy) * s, (z.rect[2] - z.rect[0]) * s, (z.rect[3] - z.rect[1]) * s); } });
   for (const p of PATHS) {
-    if (!shown(PT[p.b][1])) continue;
+    if (!shown(PT[p.b][0], PT[p.b][1])) continue;
     c.strokeStyle = p.gate && !zoneOpen(p.gate) ? "#d8434f" : ZONES[PT[p.b][3]].ground; c.lineWidth = p.w * 2 * s;
     c.beginPath(); c.moveTo((PT[p.a][0] - ox) * s, (PT[p.a][1] - oy) * s); c.lineTo((PT[p.b][0] - ox) * s, (PT[p.b][1] - oy) * s); c.stroke();
   }
   const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc((x - ox) * s, (y - oy) * s, r, 0, 6.2832); c.fill(); };
-  for (const k in PT) if (PT[k][2] && shown(PT[k][1])) dot(PT[k][0], PT[k][1], PT[k][2] * s, ZONES[PT[k][3]].ground);
-  for (const n of nodes) if (!n.boss && n.t <= 0 && shown(n.y)) {
+  for (const k in PT) if (PT[k][2] && shown(PT[k][0], PT[k][1])) dot(PT[k][0], PT[k][1], PT[k][2] * s, ZONES[PT[k][3]].ground);
+  for (const n of nodes) if (!n.boss && n.t <= 0 && shown(n.x, n.y)) {
     const rare = n.give === "speed" || n.give === "regen";
     dot(n.x, n.y, rare ? (full ? 4.5 : 6) : (full ? 2 : 2.5), rare ? "#ffef7a" : n.k.enemy ? "#ff6b6b" : "rgba(255,255,255,.7)");
   }
-  for (const ch of chests) if (ch.t <= 0 && shown(ch.y)) { c.fillStyle = "#ffc94a"; c.strokeStyle = "#000"; c.lineWidth = 1; c.fillRect((ch.x - ox) * s - 5, (ch.y - oy) * s - 4, 10, 8); c.strokeRect((ch.x - ox) * s - 5, (ch.y - oy) * s - 4, 10, 8); }
-  SPRINGS.forEach((sp, i) => shown(sp.y) && dot(sp.x, sp.y, full ? 9 : 8, S.springs.includes(i) ? "#2ad1c9" : "#667"));
+  for (const ch of chests) if (ch.t <= 0 && shown(ch.x, ch.y)) { c.fillStyle = "#ffc94a"; c.strokeStyle = "#000"; c.lineWidth = 1; c.fillRect((ch.x - ox) * s - 5, (ch.y - oy) * s - 4, 10, 8); c.strokeRect((ch.x - ox) * s - 5, (ch.y - oy) * s - 4, 10, 8); }
+  SPRINGS.forEach((sp, i) => shown(sp.x, sp.y) && dot(sp.x, sp.y, full ? 9 : 8, S.springs.includes(i) ? "#2ad1c9" : "#667"));
   c.textAlign = "center"; c.textBaseline = "middle"; c.font = (full ? 22 : 24) + "px sans-serif";
-  for (const n of nodes) if (n.boss && shown(n.y)) { c.globalAlpha = n.t > 0 ? 0.35 : 1; c.fillStyle = "#fff"; c.fillText(n.boss.final ? "💀" : "👹", (n.x - ox) * s, (n.y - oy) * s); c.globalAlpha = 1; }
+  for (const n of nodes) if (n.boss && shown(n.x, n.y)) { c.globalAlpha = n.t > 0 ? 0.35 : 1; c.fillStyle = "#fff"; c.fillText(n.boss.final ? "💀" : "👹", (n.x - ox) * s, (n.y - oy) * s); c.globalAlpha = 1; }
   c.textBaseline = "alphabetic";
   dot(hero.x, hero.y, full ? 8 : 9, "#000"); dot(hero.x, hero.y, full ? 5 : 6, "#ffef7a");
 }
@@ -333,7 +380,7 @@ function hud() {
     hudKey = key;
     const o = objective();
     $("quest").innerHTML = (ended() ? "The door is <b>shut</b>. Maren is home." : won() ? "Find <b>Maren</b> in the vault<br>Next: " + o.boss.n :
-      (shards() < 7 ? "Gather the <b>heartshards</b><br>Next: " + o.boss.n : "Face the <b>Hollow Colossus</b> at the summit")) +
+      (shards() < 7 ? "Gather the <b>heartshards</b><br>Next: " + o.boss.n : "Face the <b>Hollow Colossus</b> at the sealed door")) +
       '<div class="pips">' + [0, 1, 2, 3, 4, 5, 6].map(i => '<i class="' + (i < shards() ? "on" : "") + '"></i>').join("") + "</div>";
     $("coins").textContent = "◉ " + short(S.coins);
     let html = "";
@@ -388,7 +435,7 @@ function trackFight(dt) {
 /** Which tune suits what is happening right now. */
 function mood() {
   if (musicOff || !started || document.hidden) return null;
-  const area = ["birch", "mire", "frost", "cinder", "vault"][zoneAt(hero.y)];
+  const area = ["birch", "mire", "frost", "cinder", "vault"][zoneAt(hero.x, hero.y)];
   if (!duel) return area;
   return duel.boss.id === 10 ? "visitor" : area + "+";
 }
@@ -446,9 +493,9 @@ function showShop() {
 }
 
 function showMap() {
-  open("map", header("The mountain") + "<p>Tap a lit spring to travel there (not while being hit).</p><canvas id='bigmap' width='540' height='" + (won() ? 1800 : 1440) + "'></canvas>");
+  open("map", header("The mountain") + "<p>Tap a lit spring to travel there (not while being hit).</p><canvas id='bigmap' width='540' height='" + Math.round(WORLD.h * 540 / WORLD.w) + "'></canvas>");
   const c = $("bigmap"), s = 540 / WORLD.w;
-  const oy = won() ? WORLD.top : 0;
+  const oy = 0;
   drawMap(c.getContext("2d"), 0, oy, s, true);
   c.addEventListener("click", e => {
     const r = c.getBoundingClientRect(), k = Math.min(r.width / c.width, r.height / c.height);

@@ -3,53 +3,70 @@
 
 const TYPES = { cleave: { name: "Cleave", icon: "🪓", col: "#ff9f43" }, pierce: { name: "Pierce", icon: "🗡️", col: "#6fd6ff" }, crush: { name: "Crush", icon: "🔨", col: "#d59bff" } };
 const CD = { cleave: 1.0, pierce: 0.7, crush: 1.5 };
-const WORLD = { w: 1800, h: 4800, top: -1200 };
-const RIDGES = [3600, 2400, 1200, 0];
+const WORLD = { w: 3600, h: 4500 };
+/* The mountain is laid out on a map, and every area has its own shape of ground.
+   Birchwood (village) is south-west, Glowmire (forest) east of it, Frostfell (frozen lake) north of that,
+   Cinder Reach (canyon) west, and the Starless Vault (great hall) north again. rect = [x0, y0, x1, y1]. */
 const ZONES = [
-  { name: "Birchwood", y0: 3600, y1: 4800, ground: "#8a9a4b", speck: "#a4b25c", wild: "#3f5630", prop: "#2f4524", need: 0 },
-  { name: "Glowmire", y0: 2400, y1: 3600, ground: "#3f7a70", speck: "#56948a", wild: "#17333d", prop: "#245a5c", need: 1 },
-  { name: "Frostfell", y0: 1200, y1: 2400, ground: "#c3d8e8", speck: "#e6f2fa", wild: "#5c7590", prop: "#7d98b0", need: 3 },
-  { name: "Cinder Reach", y0: 0, y1: 1200, ground: "#6b5058", speck: "#85636a", wild: "#2a1a22", prop: "#8a3b26", need: 5 },
-  { name: "Starless Vault", y0: -1200, y1: 0, ground: "#3b3668", speck: "#8f86d8", wild: "#0d0b1f", prop: "#2b2752", need: 7 }
+  { name: "Birchwood", rect: [0, 3000, 1800, 4500], ground: "#b8a273", speck: "#cdb98a", wild: "#3f5630", prop: "#2f4524", need: 0, theme: "village" },
+  { name: "Glowmire", rect: [1800, 3000, 3600, 4500], ground: "#3f7a70", speck: "#56948a", wild: "#17333d", prop: "#245a5c", need: 1, theme: "forest" },
+  { name: "Frostfell", rect: [1800, 1500, 3600, 3000], ground: "#c3d8e8", speck: "#e6f2fa", wild: "#5c7590", prop: "#7d98b0", need: 3, theme: "lake" },
+  { name: "Cinder Reach", rect: [0, 1500, 1800, 3000], ground: "#7a5a5c", speck: "#946c6c", wild: "#2a1a22", prop: "#8a3b26", need: 5, theme: "canyon" },
+  { name: "Starless Vault", rect: [0, 0, 3600, 1500], ground: "#3b3668", speck: "#8f86d8", wild: "#0d0b1f", prop: "#2b2752", need: 7, theme: "hall" }
 ];
+/* The village's house plots and the frozen lake: nothing grows here, and the ground art draws them. */
+const HOUSES = [[550, 4050], [1050, 4050], [550, 3650], [1050, 3650], [1550, 4050], [1550, 3650]];
+const LAKE = { x: 2700, y: 2200, rx: 310, ry: 275 };
+/* Gates sit where a route crosses into the next area: [x, y]. Gate i opens area i + 1. */
+const GATES = [[1800, 3850], [2650, 3000], [1800, 2200], [900, 1500]];
 
-/* The mountain is a network of routes. Points are [x, y, clearing radius, zone]. */
+/* Points are [x, y, clearing radius, zone]. Routes join them. */
 const PT = {
-  // Birchwood: two ways round to the Antler, plus side groves
-  start: [900, 4600, 170, 0], w1: [420, 4520, 110, 0], w2: [260, 4150, 130, 0], w3: [640, 3990, 100, 0],
-  e1: [1380, 4540, 110, 0], e2: [1540, 4180, 130, 0], e3: [1150, 4000, 100, 0], antler: [900, 3800, 190, 0],
-  nook0: [110, 3800, 110, 0], grove0: [1640, 3780, 120, 0], gate0: [900, 3660, 0, 0],
-  // Glowmire: a forked bog
-  mspring: [900, 3420, 150, 1], mw: [520, 3320, 100, 1], mire: [300, 3060, 210, 1], mmid: [1180, 3140, 120, 1],
-  me: [1520, 3380, 120, 1], mne: [1540, 2980, 110, 1], widow: [1500, 2640, 210, 1], mc: [850, 2900, 110, 1],
-  mnw: [480, 2700, 130, 1], nook1: [140, 2540, 110, 1], mtop: [520, 2510, 0, 1],
-  // Frostfell: switchbacks
-  fspring: [560, 2220, 150, 2], f1: [1050, 2180, 110, 2], hoar: [1490, 1930, 210, 2], fw: [220, 1980, 120, 2],
-  king: [320, 1500, 210, 2], f2: [940, 1780, 120, 2], f3: [650, 1520, 100, 2], f4: [1350, 1580, 120, 2],
-  nook2: [1660, 1350, 110, 2], ftop: [1280, 1330, 90, 2], nook2b: [770, 1300, 110, 2],
-  // Cinder Reach
-  cspring: [1240, 1030, 140, 3], c1: [700, 1060, 110, 3], slag: [300, 780, 210, 3], twins: [1500, 560, 210, 3],
-  ce: [1580, 900, 100, 3], c2: [780, 720, 120, 3], c3: [1100, 470, 120, 3], colossus: [900, 230, 190, 3],
-  nook3: [180, 270, 130, 3], nook3b: [1630, 160, 120, 3],
-  // Starless Vault: a ring around the Visitor
-  vspring: [900, -160, 140, 4], vw: [380, -230, 110, 4], lantern: [360, -520, 210, 4], ve: [1430, -240, 110, 4],
-  shade: [1440, -650, 210, 4], vnw: [380, -930, 130, 4], vne: [1420, -1020, 120, 4], visitor: [900, -940, 220, 4],
-  vmid: [900, -520, 130, 4]
+  // Birchwood: a village of streets round a stag square, with alleys that end at market stalls
+  start: [300, 4250, 150, 0], a2: [800, 4250, 70, 0], a3: [1300, 4250, 70, 0],
+  b1: [300, 3850, 70, 0], antler: [800, 3850, 200, 0], b3: [1300, 3850, 70, 0],
+  c1: [300, 3450, 70, 0], c2: [800, 3450, 100, 0], c3: [1300, 3450, 70, 0],
+  al1: [1650, 4250, 100, 0], al2: [300, 3120, 100, 0], al3: [1650, 3450, 100, 0], gate0: [1800, 3850, 0, 0],
+  // Glowmire: a mushroom forest of winding trails
+  mspring: [1960, 3850, 140, 1], m1: [2200, 4050, 100, 1], m2: [2450, 4250, 110, 1], mire: [2800, 4250, 210, 1],
+  m3: [2250, 3650, 100, 1], m4: [2550, 3500, 120, 1], m5: [2900, 3650, 110, 1], widow: [3300, 3500, 210, 1],
+  m6: [2400, 3250, 110, 1], m7: [2800, 3250, 100, 1], mtop: [2650, 3040, 0, 1],
+  nookA: [3350, 4300, 110, 1], nookB: [2000, 3200, 110, 1], nookC: [3400, 3150, 110, 1],
+  // Frostfell: a ring road round a frozen lake
+  fspring: [2650, 2860, 150, 2], r0: [2700, 2620, 100, 2], r1: [3000, 2500, 100, 2], r2: [3120, 2200, 100, 2],
+  hoar: [3000, 1900, 210, 2], r4: [2700, 1780, 100, 2], r5: [2400, 1900, 100, 2], r6: [2280, 2200, 100, 2], r7: [2400, 2500, 100, 2],
+  king: [2050, 2200, 200, 2], gate2: [1800, 2200, 0, 2],
+  nookF1: [3400, 2300, 110, 2], nookF2: [2700, 1560, 100, 2], nookF3: [2100, 2800, 110, 2],
+  // Cinder Reach: a canyon that snakes west, with a short cut at the top
+  cspring: [1650, 2200, 140, 3], k1: [1350, 2350, 90, 3], k2: [1050, 2600, 100, 3], slag: [700, 2750, 210, 3],
+  k3: [380, 2650, 90, 3], k4: [250, 2350, 90, 3], twins: [480, 2050, 210, 3], k5: [820, 1960, 90, 3], k6: [1250, 2000, 90, 3],
+  colossus: [900, 1720, 190, 3], gate3: [900, 1500, 0, 3],
+  nook3a: [1250, 2920, 100, 3], nook3b: [150, 1780, 110, 3],
+  // Starless Vault: an antechamber, then a great ring hall around the Visitor
+  vspring: [900, 1360, 140, 4], vh: [1350, 1320, 90, 4], rs: [1800, 1290, 100, 4], rsw: [1404, 1116, 100, 4], lantern: [1240, 720, 210, 4],
+  rnw: [1404, 324, 100, 4], rn: [1800, 160, 100, 4], rne: [2196, 324, 100, 4], shade: [2360, 720, 210, 4], rse: [2196, 1116, 100, 4],
+  visitor: [1800, 720, 220, 4], nookV1: [700, 500, 110, 4], nookV2: [2900, 500, 110, 4]
 };
 /* Paths: [from, to, half width, zone that must be open (gates only)] */
 const PATHS = [
-  ["start","w1"], ["w1","w2"], ["w2","w3"], ["w3","antler"], ["start","e1"], ["e1","e2"], ["e2","e3"], ["e3","antler"],
-  ["w2","nook0",60], ["e2","grove0",60], ["antler","gate0",100], ["gate0","mspring",90,1],
-  ["mspring","mw"], ["mw","mire"], ["mspring","mmid"], ["mmid","me",60], ["mmid","mne"], ["mne","widow"], ["mmid","mc"],
-  ["mc","mnw"], ["mire","mnw"], ["mnw","nook1",60], ["mnw","mtop",90], ["mtop","fspring",90,2],
-  ["fspring","f1"], ["f1","hoar"], ["fspring","fw"], ["fw","king"], ["f1","f2"], ["f2","f3"], ["f3","king"], ["f2","f4"],
-  ["hoar","f4"], ["f4","nook2",60], ["f4","ftop"], ["f3","nook2b",60], ["ftop","cspring",90,3],
-  ["cspring","c1"], ["c1","slag"], ["cspring","ce"], ["ce","twins"], ["c1","c2"], ["c2","c3"], ["twins","c3"], ["c3","colossus"],
-  ["slag","nook3",65], ["twins","nook3b",60], ["colossus","vspring",90,4],
-  ["vspring","vw"], ["vw","lantern"], ["vspring","ve"], ["ve","shade"], ["vspring","vmid"], ["vmid","visitor"],
-  ["lantern","vnw"], ["vnw","visitor"], ["shade","vne"], ["vne","visitor"]
-].map(([a, b, w, gate]) => ({ a, b, w: w || 82, gate: gate || 0 }));
-const NOOKS = ["nook0","grove0","me","nook1","nook2","nook2b","nook3","nook3b","vnw","vne","e1","w1"];
+  // village streets
+  ["start","a2",70], ["a2","a3",70], ["b1","antler",70], ["antler","b3",70], ["c1","c2",70], ["c2","c3",70],
+  ["start","b1",70], ["b1","c1",70], ["a2","antler",70], ["antler","c2",70], ["a3","b3",70], ["b3","c3",70],
+  ["a3","al1",60], ["c1","al2",60], ["c3","al3",60], ["b3","gate0",70], ["gate0","mspring",72,1],
+  // forest trails
+  ["mspring","m1"], ["m1","m2"], ["m2","mire",76], ["mspring","m3"], ["m3","m4"], ["m4","m5"], ["m5","widow",76], ["m1","m3",64],
+  ["m4","m6"], ["m6","m7"], ["m5","m7"], ["m7","mtop"], ["mire","nookA",60], ["m6","nookB",60], ["widow","nookC",60], ["mtop","fspring",90,2],
+  // lake road
+  ["fspring","r0",90], ["r0","r1",90], ["r1","r2",90], ["r2","hoar",90], ["hoar","r4",90], ["r4","r5",90], ["r5","r6",90], ["r6","r7",90], ["r7","r0",90],
+  ["r6","king",90], ["king","gate2",90], ["r2","nookF1",60], ["r4","nookF2",60], ["r7","nookF3",60], ["gate2","cspring",90,3],
+  // canyon
+  ["cspring","k1",72], ["k1","k2",72], ["k2","slag",72], ["slag","k3",72], ["k3","k4",72], ["k4","twins",72], ["twins","k5",72], ["k5","colossus",72],
+  ["k1","k6",72], ["k6","k5",72], ["k2","nook3a",60], ["twins","nook3b",60], ["colossus","gate3",90], ["gate3","vspring",90,4],
+  // great hall
+  ["vspring","vh",80], ["vh","rs",80], ["vh","rsw",80], ["rs","rsw",80], ["rsw","lantern",80], ["lantern","rnw",80], ["rnw","rn",80], ["rn","rne",80],
+  ["rne","shade",80], ["shade","rse",80], ["rse","rs",80], ["rn","visitor",80], ["rs","visitor",80], ["lantern","nookV1",60], ["shade","nookV2",60]
+].map(([a, b, w, gate]) => ({ a, b, w: w || 72, gate: gate || 0 }));
+const NOOKS = ["al1","al2","al3","nookA","nookB","nookC","nookF1","nookF2","nookF3","nook3a","nook3b","nookV1","nookV2"];
 
 /* Guardians, in order. Each drops its own weapon and gets tougher every rematch. */
 const BOSSES = [
@@ -105,59 +122,61 @@ function rollBonus(z, rnd) {
    Antler (who drops the first spear), crush foes on the approach to the Mirelord (the first
    maul). Resistances are rare and only turn up from Frostfell on. */
 const KINDS = {
-  birch:   { z: 0, look: "tree",    hp: 1,    weak: "cleave", resist: null, col: "#e8b33c" },
-  stump:   { z: 0, look: "stump",   hp: 1.3,  weak: "cleave", resist: null, col: "#8b5a2b" },
+  birch:   { z: 0, look: "tree",    hp: 1,    weak: "cleave", resist: null, col: "#e8b33c", enemy: true, spd: 0.8 },
+  stump:   { z: 0, look: "stump",   hp: 1.3,  weak: "cleave", resist: null, col: "#8b5a2b", enemy: true, spd: 0.75 },
   stone:   { z: 0, look: "rock",    hp: 1.6,  weak: null,     resist: null, col: "#9a9aa8" },
   berry:   { z: 0, look: "bush",    hp: 1.1,  weak: null,     resist: null, col: "#557a34" },
-  burr:    { z: 0, look: "beast",   hp: 1.2,  weak: "cleave", resist: null, col: "#a5683a", enemy: true },
-  briar:   { z: 0, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#8fae3a" },
-  cap:     { z: 1, look: "shroom",  hp: 1,    weak: "cleave", resist: null, col: "#e0589b" },
+  burr:    { z: 0, look: "beast",   hp: 1.2,  weak: "cleave", resist: null, col: "#a5683a", enemy: true, spd: 1.1 },
+  briar:   { z: 0, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#8fae3a", enemy: true, spd: 0.85 },
+  cap:     { z: 1, look: "shroom",  hp: 1,    weak: "cleave", resist: null, col: "#e0589b", enemy: true, spd: 0.85 },
   reed:    { z: 1, look: "bush",    hp: 1,    weak: null,     resist: null, col: "#7fd19b" },
-  lantern: { z: 1, look: "shroom",  hp: 1.2,  weak: "pierce", resist: null, col: "#8ef0c0" },
-  toad:    { z: 1, look: "beast",   hp: 1.3,  weak: "pierce", resist: null, col: "#6fbf4a", enemy: true },
-  shell:   { z: 1, look: "rock",    hp: 1.5,  weak: "crush",  resist: null, col: "#6aa0a0" },
-  pine:    { z: 2, look: "tree",    hp: 1,    weak: "cleave", resist: null, col: "#5f8f9a" },
-  shard:   { z: 2, look: "crystal", hp: 1.4,  weak: "crush",  resist: "cleave", col: "#8fd8ff" },
-  holly:   { z: 2, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#4d8a78" },
+  lantern: { z: 1, look: "shroom",  hp: 1.2,  weak: "pierce", resist: null, col: "#8ef0c0", enemy: true, spd: 0.9 },
+  toad:    { z: 1, look: "beast",   hp: 1.3,  weak: "pierce", resist: null, col: "#6fbf4a", enemy: true, spd: 1.1 },
+  shell:   { z: 1, look: "rock",    hp: 1.5,  weak: "crush",  resist: null, col: "#6aa0a0", enemy: true, spd: 0.6 },
+  pine:    { z: 2, look: "tree",    hp: 1,    weak: "cleave", resist: null, col: "#5f8f9a", enemy: true, spd: 0.8 },
+  shard:   { z: 2, look: "crystal", hp: 1.4,  weak: "crush",  resist: "cleave", col: "#8fd8ff", enemy: true, spd: 0.6 },
+  holly:   { z: 2, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#4d8a78", enemy: true, spd: 0.85 },
   drift:   { z: 2, look: "stump",   hp: 1.2,  weak: null,     resist: null, col: "#a68a78" },
-  wolf:    { z: 2, look: "beast",   hp: 1.3,  weak: "pierce", resist: null, col: "#e8eef8", enemy: true },
-  snag:    { z: 3, look: "stump",   hp: 1,    weak: "cleave", resist: null, col: "#3a2a2a" },
-  obsid:   { z: 3, look: "crystal", hp: 1.4,  weak: "crush",  resist: "cleave", col: "#7a4ad0" },
+  wolf:    { z: 2, look: "beast",   hp: 1.3,  weak: "pierce", resist: null, col: "#e8eef8", enemy: true, spd: 1.2 },
+  snag:    { z: 3, look: "stump",   hp: 1,    weak: "cleave", resist: null, col: "#3a2a2a", enemy: true, spd: 0.8 },
+  obsid:   { z: 3, look: "crystal", hp: 1.4,  weak: "crush",  resist: "cleave", col: "#7a4ad0", enemy: true, spd: 0.6 },
   ashcap:  { z: 3, look: "shroom",  hp: 1.1,  weak: null,     resist: null, col: "#ff7a45" },
-  glow:    { z: 3, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#c9633a" },
-  imp:     { z: 3, look: "beast",   hp: 1.3,  weak: "pierce", resist: "crush", col: "#ff5a4a", enemy: true },
-  starcap: { z: 4, look: "shroom",  hp: 1,    weak: "cleave", resist: null, col: "#6f7bff" },
-  prism:   { z: 4, look: "crystal", hp: 1.3,  weak: "crush",  resist: "cleave", col: "#ffd9f4" },
-  echo:    { z: 4, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#4a4fa8" },
+  glow:    { z: 3, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#c9633a", enemy: true, spd: 0.9 },
+  imp:     { z: 3, look: "beast",   hp: 1.3,  weak: "pierce", resist: "crush", col: "#ff5a4a", enemy: true, spd: 1.15 },
+  starcap: { z: 4, look: "shroom",  hp: 1,    weak: "cleave", resist: null, col: "#6f7bff", enemy: true, spd: 0.85 },
+  prism:   { z: 4, look: "crystal", hp: 1.3,  weak: "crush",  resist: "cleave", col: "#ffd9f4", enemy: true, spd: 0.6 },
+  echo:    { z: 4, look: "bush",    hp: 1.1,  weak: "pierce", resist: null, col: "#4a4fa8", enemy: true, spd: 0.9 },
   plinth:  { z: 4, look: "stump",   hp: 1.2,  weak: null,     resist: null, col: "#55507a" },
-  moth:    { z: 4, look: "beast",   hp: 1.3,  weak: "pierce", resist: null, col: "#cfc8ff", enemy: true }
+  moth:    { z: 4, look: "beast",   hp: 1.3,  weak: "pierce", resist: null, col: "#cfc8ff", enemy: true, spd: 1.15 }
 };
 
 /* Where things spawn: [kind, from, to, how far along (0..1), count, shape].
    Shapes: line = single file along the route, ring = a cluster, wall = side by side across it. */
 const GROUPS = [
-  // Birchwood: the west way is all birch and stumps, the east way is stone, berries and burrs
-  ["birch", "w1", "w2", 0.5, 4, "line"], ["stump", "w2", "w3", 0.45, 3, "ring"],
-  ["stone", "e1", "e2", 0.5, 3, "ring"], ["berry", "e2", "e3", 0.2, 3, "wall"], ["burr", "e2", "e3", 0.62, 2, "ring"],
-  ["briar", "w3", "antler", 0.3, 3, "line"], ["briar", "e3", "antler", 0.3, 3, "line"],
-  // Glowmire
-  ["cap", "mspring", "mmid", 0.5, 3, "line"], ["reed", "mmid", "mne", 0.3, 4, "ring"], ["toad", "mmid", "mne", 0.75, 3, "ring"],
-  ["lantern", "mmid", "mc", 0.5, 3, "line"], ["cap", "mc", "mnw", 0.5, 3, "ring"], ["reed", "mne", "widow", 0.4, 3, "wall"],
-  ["shell", "mw", "mire", 0.35, 3, "ring"], ["shell", "mire", "mnw", 0.55, 3, "ring"], ["toad", "mspring", "mw", 0.5, 2, "ring"],
-  ["lantern", "mnw", "mtop", 0.5, 3, "line"],
-  // Frostfell
-  ["pine", "fspring", "f1", 0.5, 4, "line"], ["holly", "f1", "f2", 0.5, 3, "ring"], ["wolf", "f1", "hoar", 0.4, 3, "ring"],
-  ["shard", "fspring", "fw", 0.5, 3, "ring"], ["drift", "fw", "king", 0.4, 3, "line"], ["pine", "f2", "f3", 0.5, 3, "ring"],
-  ["wolf", "f3", "king", 0.4, 2, "ring"], ["shard", "hoar", "f4", 0.5, 3, "wall"], ["holly", "f2", "f4", 0.5, 3, "line"],
-  ["drift", "f4", "ftop", 0.5, 3, "ring"],
-  // Cinder Reach
-  ["snag", "cspring", "c1", 0.5, 4, "line"], ["glow", "c1", "slag", 0.4, 3, "ring"], ["ashcap", "cspring", "ce", 0.62, 3, "wall"],
-  ["imp", "ce", "twins", 0.4, 3, "ring"], ["obsid", "c1", "c2", 0.5, 3, "ring"], ["snag", "c2", "c3", 0.5, 3, "line"],
-  ["glow", "twins", "c3", 0.5, 3, "ring"], ["imp", "c3", "colossus", 0.3, 2, "ring"], ["ashcap", "c1", "slag", 0.12, 3, "ring"],
-  // Starless Vault
-  ["starcap", "vspring", "vw", 0.5, 3, "line"], ["moth", "vw", "lantern", 0.3, 3, "ring"], ["echo", "vspring", "ve", 0.5, 3, "ring"],
-  ["prism", "ve", "shade", 0.45, 3, "wall"], ["plinth", "vspring", "vmid", 0.68, 3, "line"], ["starcap", "lantern", "vnw", 0.5, 3, "ring"],
-  ["moth", "shade", "vne", 0.5, 3, "ring"], ["echo", "vmid", "visitor", 0.4, 3, "line"], ["plinth", "vnw", "visitor", 0.5, 3, "ring"]
+  // Birchwood village: dwellers on the streets, briars in the lanes round the stag square
+  ["burr", "start", "a2", 0.6, 2, "ring"], ["birch", "a2", "a3", 0.5, 3, "line"], ["stone", "a3", "b3", 0.5, 2, "wall"],
+  ["stump", "b1", "c1", 0.5, 3, "line"], ["berry", "c2", "c3", 0.5, 2, "line"], ["burr", "c3", "b3", 0.5, 2, "ring"],
+  ["briar", "a2", "antler", 0.4, 3, "line"], ["briar", "c2", "antler", 0.4, 3, "line"],
+  ["stone", "antler", "b3", 0.5, 3, "line"], ["birch", "b3", "gate0", 0.45, 3, "line"],
+  // Glowmire forest
+  ["cap", "mspring", "m1", 0.65, 3, "line"], ["lantern", "m1", "m2", 0.5, 3, "ring"], ["toad", "mspring", "m3", 0.6, 3, "ring"],
+  ["reed", "m3", "m4", 0.5, 2, "line"], ["reed", "m4", "m5", 0.5, 3, "line"], ["toad", "m5", "widow", 0.4, 2, "ring"],
+  ["lantern", "m4", "m6", 0.5, 3, "line"], ["shell", "m2", "mire", 0.45, 3, "ring"], ["shell", "mire", "nookA", 0.4, 3, "ring"],
+  ["lantern", "m7", "mtop", 0.5, 3, "line"], ["reed", "m5", "m7", 0.5, 2, "line"],
+  // Frostfell lake road
+  ["pine", "r0", "r1", 0.5, 3, "line"], ["wolf", "r1", "r2", 0.5, 3, "ring"], ["holly", "r2", "hoar", 0.4, 3, "line"],
+  ["shard", "hoar", "r4", 0.65, 3, "ring"], ["drift", "r4", "r5", 0.5, 2, "line"], ["drift", "r5", "r6", 0.5, 3, "line"],
+  ["wolf", "r6", "r7", 0.15, 3, "ring"], ["holly", "r6", "r7", 0.62, 3, "line"], ["shard", "r7", "r0", 0.5, 3, "ring"],
+  // Cinder Reach canyon
+  ["snag", "cspring", "k1", 0.6, 3, "line"], ["glow", "k1", "k2", 0.5, 3, "line"], ["imp", "k2", "slag", 0.4, 3, "ring"],
+  ["ashcap", "k2", "nook3a", 0.5, 2, "line"], ["obsid", "slag", "k3", 0.65, 3, "ring"], ["ashcap", "k3", "k4", 0.5, 3, "line"],
+  ["glow", "k4", "twins", 0.45, 3, "line"], ["imp", "twins", "k5", 0.5, 3, "ring"], ["glow", "k1", "k6", 0.5, 3, "line"],
+  ["ashcap", "k6", "k5", 0.5, 2, "line"],
+  // Starless Vault hall
+  ["starcap", "rs", "rsw", 0.5, 3, "line"], ["moth", "rsw", "lantern", 0.4, 3, "ring"], ["echo", "lantern", "rnw", 0.5, 3, "line"],
+  ["prism", "rnw", "rn", 0.5, 3, "ring"], ["plinth", "rn", "rne", 0.5, 2, "line"], ["starcap", "rne", "shade", 0.4, 3, "line"],
+  ["moth", "shade", "rse", 0.5, 3, "ring"], ["echo", "rse", "rs", 0.5, 3, "line"], ["prism", "rs", "visitor", 0.45, 2, "ring"],
+  ["moth", "rn", "visitor", 0.4, 3, "ring"], ["starcap", "vh", "rsw", 0.5, 2, "line"]
 ];
 /** Positions for one group, as [x, y] pairs. */
 function groupSpots(g) {
@@ -165,8 +184,8 @@ function groupSpots(g) {
   const ux = (bx - ax) / len, uy = (by - ay) / len, cx = ax + (bx - ax) * t, cy = ay + (by - ay) * t, out = [];
   for (let i = 0; i < n; i++) {
     const o = i - (n - 1) / 2;
-    if (shape === "line") out.push([cx + ux * o * 58, cy + uy * o * 58]);
-    else if (shape === "wall") out.push([cx - uy * o * 58, cy + ux * o * 58]);
+    if (shape === "line") out.push([cx + ux * o * 56, cy + uy * o * 56]);
+    else if (shape === "wall") out.push([cx - uy * o * 48, cy + ux * o * 48]);
     else { const ang = i / n * 6.2832 + 0.5; out.push([cx + Math.cos(ang) * 40, cy + Math.sin(ang) * 40]); }
   }
   return out;
@@ -213,7 +232,10 @@ const won = () => S.bk[7] > 0;
 const ended = () => S.bk[10] > 0;
 const zoneOpen = z => z === 4 ? won() : shards() >= ZONES[z].need;
 const gateOpen = i => zoneOpen(i + 1);
-const zoneAt = y => y >= 3600 ? 0 : y >= 2400 ? 1 : y >= 1200 ? 2 : y >= 0 ? 3 : 4;
+function zoneAt(x, y) {
+  for (let i = 0; i < ZONES.length; i++) { const r = ZONES[i].rect; if (x >= r[0] && x < r[2] && y >= r[1] && y < r[3]) return i; }
+  return y < 1500 ? 4 : 0;
+}
 
 /** Nearest point on a path's centre line. */
 function onPath(p, x, y) {
@@ -277,22 +299,25 @@ function route(from, to) {
 
 // ---------------------------------------------------------------- world
 function freshSave() {
-  return { v: 2, maxHp: 100, regen: 1, speed: 100, armour: 0, atk: { cleave: 5, pierce: 5, crush: 5 }, coins: 0,
+  return { v: 2, wv: 3, maxHp: 100, regen: 1, speed: 100, armour: 0, atk: { cleave: 5, pierce: 5, crush: 5 }, coins: 0,
     weapons: { hatchet: 1 }, equip: ["hatchet"], manual: false, bk: BOSSES.map(() => 0), bt: BOSSES.map(() => 0), trained: {},
-    springs: [0], spring: 0, x: 900, y: 4600, hp: 0, chestT: null, seenDoor: false, time: 0, deaths: 0, kills: 0 };
+    springs: [0], spring: 0, x: PT.start[0], y: PT.start[1], hp: 0, chestT: null, seenDoor: false, time: 0, deaths: 0, kills: 0 };
 }
 
-function makeNode(kind, x, y, rnd) {
+function makeNode(kind, x, y, bonus) {
   const k = KINDS[kind], hp = Math.round(Z.hp[k.z] * k.hp);
-  return Object.assign({ kind, k, x, y, hx: x, hy: y, r: 24, hp, max: hp, t: 0, cd: 1, hit: 0 }, rollBonus(k.z, rnd));
+  return Object.assign({ kind, k, x, y, hx: x, hy: y, r: 24, hp, max: hp, t: 0, cd: 1, hit: 0 }, bonus);
 }
 
-/** Every spawn point keeps its kind, weakness and bonus for good. */
+/** Every spawn point keeps its kind, weakness and bonus for good, and each group shares one bonus. */
 function buildWorld() {
   const rnd = mulberry(4321);
   nodes = []; chests = [];
   for (const k of NOOKS) chests.push({ x: PT[k][0], y: PT[k][1], z: PT[k][3], t: 0 });
-  for (const g of GROUPS) for (const [x, y] of groupSpots(g)) nodes.push(makeNode(g[0], x, y, rnd));
+  for (const g of GROUPS) {
+    const bonus = rollBonus(KINDS[g[0]].z, rnd); // everything in a group gives the same bonus
+    for (const [x, y] of groupSpots(g)) nodes.push(makeNode(g[0], x, y, bonus));
+  }
 }
 
 /** A guardian at its current rank: tougher each time it has been beaten. */
@@ -308,7 +333,12 @@ function addBosses() { for (const b of BOSSES) if (bossPresent(b) && !nodes.some
 
 function load(data) {
   const base = freshSave();
+  const oldMap = !!data && data.v === 2 && data.wv !== 3;
   S = data && data.v === 2 ? Object.assign(base, data, { atk: Object.assign(base.atk, data.atk) }) : base;
+  if (oldMap) { // an older save from before the new map: stand the golem at its last spring
+    const sp = SPRINGS[Math.min(S.spring | 0, SPRINGS.length - 1)];
+    S.wv = 3; S.x = sp.x; S.y = sp.y; S.chestT = null;
+  }
   buildWorld();
   addBosses();
   hero = { x: S.x, y: S.y, r: 22, hp: clamp(S.hp || S.maxHp, 1, S.maxHp), face: Math.PI / 2, swing: {}, moving: false, hurt: 0, lastHurt: 9 };
@@ -452,9 +482,10 @@ function step(dt) {
     const reach = n.r + hero.r + 14;
     const chasing = d < (n.boss ? 260 : 170) && home < (n.boss ? 340 : 300);
     if (chasing) {
-      if (d > reach - 6) { const sp = n.boss ? 85 : 105; n.x += (hero.x - n.x) / d * sp * dt; n.y += (hero.y - n.y) / d * sp * dt; keepOnPath(n, n.r); }
+      n.mv = d > reach - 6;
+      if (n.mv) { const sp = n.boss ? 85 : 105 * (n.k.spd || 1); n.x += (hero.x - n.x) / d * sp * dt; n.y += (hero.y - n.y) / d * sp * dt; keepOnPath(n, n.r); }
       n.cd -= dt;
-      const base = n.boss ? n.dmg : Z.dmg[n.k.z];
+      const base = n.boss ? n.dmg : Math.round(Z.dmg[n.k.z] * (n.k.look === "beast" ? 0.7 : 0.5));
       if (n.boss) {
         // telegraphed ground slam: walk out of the circle to dodge
         if (n.wind > 0) {
@@ -469,7 +500,7 @@ function step(dt) {
     } else {
       const back = dist(n.x, n.y, n.hx, n.hy);
       if (back > 3) { n.x += (n.hx - n.x) / back * 120 * dt; n.y += (n.hy - n.y) / back * 120 * dt; }
-      n.wind = 0; n.cd = Math.max(n.cd, 0.8);
+      n.mv = back > 3; n.wind = 0; n.cd = Math.max(n.cd, 0.8);
       if (n.boss) n.hp = Math.min(n.max, n.hp + n.max * 0.06 * dt); // no chipping away between rests
     }
   }
