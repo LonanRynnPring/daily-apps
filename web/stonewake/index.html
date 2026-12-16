@@ -21,7 +21,7 @@ canvas#view { display:block; width:100%; height:100%; }
 .pips i.on { background:#4ff0d8; box-shadow:0 0 6px #4ff0d8; }
 .coins { display:inline-block; margin-top:6px; background:rgba(20,26,43,.82); border-radius:999px; padding:4px 12px; font:400 16px var(--font-game); color:var(--gold); }
 #mini { width:112px; height:112px; border-radius:50%; border:3px solid var(--shadow); background:#333; cursor:pointer; display:block; padding:0; }
-.side { position:fixed; right:8px; top:50%; display:flex; flex-direction:column; gap:10px; }
+.side { position:fixed; right:8px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:10px; }
 .sbtn { width:62px; height:58px; border-radius:14px; border:3px solid var(--shadow); background:linear-gradient(#5a6a94,#37415f); color:#fff; font:400 13px var(--font-game); cursor:pointer; box-shadow:0 3px 0 var(--shadow); padding:2px; }
 .sbtn span { display:block; font-size:22px; line-height:1.1; }
 .sbtn.alert { background:linear-gradient(#ffd96b,#d98a00); }
@@ -60,6 +60,10 @@ p { margin:0; line-height:1.45; font-size:14px; text-align:center; }
 .tile.eq { border-color:var(--gold); }
 .tile.sel { background:#4a5a88; }
 .tile.empty { opacity:.55; border-style:dashed; cursor:default; }
+.dash { position:fixed; right:14px; bottom:calc(env(safe-area-inset-bottom,0px) + 72px); width:78px; height:78px; border-radius:50%; border:3px solid var(--shadow); background:linear-gradient(#5a6a94,#37415f); color:#fff; font:400 14px var(--font-game); box-shadow:0 4px 0 var(--shadow); overflow:hidden; padding:0; cursor:pointer; touch-action:none; }
+.dash span { display:block; font-size:26px; line-height:1; }
+.dash.ready { background:linear-gradient(#5fe0d0,#1f8f86); }
+.dash i { position:absolute; left:0; bottom:0; width:100%; background:rgba(10,14,26,.55); pointer-events:none; }
 a.home { color:#cdd; text-align:center; font-size:13px; }
 </style>
 </head>
@@ -75,10 +79,11 @@ a.home { color:#cdd; text-align:center; font-size:13px; }
   <button class="sbtn" id="bMenu"><span>⚙️</span>Menu</button>
 </div>
 <div class="slots" id="slots"></div>
+<button class="dash" id="bDash" aria-label="Dodge roll"><span>💨</span>Dodge<i id="dashcd"></i></button>
 <div class="screen" id="screen" hidden><div class="col" id="panel"></div></div>
-<script src="game.js?v=20261215c"></script>
-<script src="art.js?v=20261215c"></script>
-<script src="music.js?v=20261215c"></script>
-<script src="ui.js?v=20261215c"></script>
+<script src="game.js?v=20261216a"></script>
+<script src="art.js?v=20261216a"></script>
+<script src="music.js?v=20261216a"></script>
+<script src="ui.js?v=20261216a"></script>
 </body>
 </html>

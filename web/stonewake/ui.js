@@ -35,10 +35,13 @@ function sounds() {
   for (const e of events) {
     if (e.startsWith("story:")) { stories.push(+e.slice(6)); continue; }
     if (e === "hit" && performance.now() - lastHitSound > 110) { lastHitSound = performance.now(); tone(150 + Math.random() * 60, 0.07, "square", 0.04, 70); }
+    else if (e === "dash") tone(260, 0.14, "triangle", 0.07, 620);
+    else if (e === "dodge") tone(880, 0.1, "triangle", 0.06, 1320);
+    else if (e === "warn") { tone(330, 0.12, "square", 0.04); setTimeout(() => tone(247, 0.18, "square", 0.04), 110); }
     else if (e === "kill") tone(520, 0.14, "triangle", 0.09, 900);
     else if (e === "chest") { tone(660, 0.12, "triangle", 0.1); setTimeout(() => tone(990, 0.2, "triangle", 0.1), 90); }
     else if (e === "hurt") tone(110, 0.15, "sawtooth", 0.06, 60);
-    else if (e === "slam") { shake = 0.35; tone(80, 0.4, "sawtooth", 0.14, 35); }
+    else if (e === "slam") { shake = 0.35; if (navigator.vibrate) navigator.vibrate(40); tone(80, 0.4, "sawtooth", 0.14, 35); }
     else if (e === "shard") [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.3, "triangle", 0.12), i * 120));
     else if (e === "death") { tone(300, 0.8, "sawtooth", 0.12, 50); if (navigator.vibrate) navigator.vibrate(200); banner("You crumbled. Re-formed at the spring."); }
     else if (e === "won") { writeSave(); showWin(); }
@@ -177,7 +180,76 @@ function drawSpring(s, t) {
 function drawBoss(n, t) {
   const id = n.boss.id, floating = id === 8 || id === 9 || id === 10;
   const breathe = Math.sin(t * 2.4 + id);
-  stamp(g, bossSprite(id), n.x, n.y + (floating ? breathe * 6 - 8 : 0) + 8, hero.x < n.x && id === 3, 1 - (n.hit > 0 ? 0.06 : 0) + breathe * 0.012, 1 - breathe * 0.02 + (n.hit > 0 ? 0.05 : 0));
+  const fade = n.act && n.act.m === "blink" ? Math.max(0.12, 1 - n.act.t / n.act.wind) : 1;
+  if (fade < 1) g.globalAlpha = fade;
+  stamp(g, bossSprite(id), n.x, n.y - (n.lift || 0) + (floating ? breathe * 6 - 8 : 0) + 8, hero.x < n.x && id === 3, 1 - (n.hit > 0 ? 0.06 : 0) + breathe * 0.012, 1 - breathe * 0.02 + (n.hit > 0 ? 0.05 : 0));
+  g.globalAlpha = 1;
+}
+
+function golemView(f) {
+  const fx0 = Math.cos(f), fy0 = Math.sin(f), view = Math.abs(fx0) > 0.72 ? "side" : fy0 < 0 ? "back" : "front";
+  return [view, view === "side" && fx0 < 0];
+}
+
+/* Telegraphs and hazards from guardian moves. Ground marks go under everything, flying things on top. */
+const WARN = "rgba(255,60,60,.22)", WARN_FILL = "rgba(255,60,60,.42)";
+function wedge(x, y, a, spread, len, fill) { g.fillStyle = fill; g.beginPath(); g.moveTo(x, y); g.arc(x, y, len, a - spread, a + spread); g.closePath(); g.fill(); }
+function lane(x, y, a, len, w, fill) { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = fill; g.fillRect(0, -w, len, w * 2); g.restore(); }
+function drawHazards(t, air) {
+  for (const h of hazards) {
+    const p = clamp(h.t / (h.delay || 1), 0, 1);
+    if (!air) {
+      if (h.kind === "drop") {
+        ell(h.x, h.y, h.r, h.r * 0.8, WARN); ell(h.x, h.y, h.r * p, h.r * 0.8 * p, WARN_FILL);
+      } else if (h.kind === "pool") {
+        const fadeIn = Math.min(1, h.t * 4), out = Math.min(1, (h.life - h.t) * 2), a = Math.min(fadeIn, out);
+        if (h.pool === "web") {
+          ell(h.x, h.y, h.r, h.r * 0.8, "rgba(235,235,255," + 0.3 * a + ")");
+          g.strokeStyle = "rgba(255,255,255," + 0.6 * a + ")"; g.lineWidth = 2;
+          for (let i = 0; i < 8; i++) { const b = i * 0.785; g.beginPath(); g.moveTo(h.x, h.y); g.lineTo(h.x + Math.cos(b) * h.r, h.y + Math.sin(b) * h.r * 0.8); g.stroke(); }
+          for (const k of [0.35, 0.7]) { g.beginPath(); g.ellipse(h.x, h.y, h.r * k, h.r * 0.8 * k, 0, 0, 6.2832); g.stroke(); }
+        } else {
+          ell(h.x, h.y, h.r, h.r * 0.8, "rgba(255,90,30," + 0.55 * a + ")");
+          ell(h.x, h.y, h.r * (0.55 + Math.sin(t * 6 + h.x) * 0.08), h.r * 0.44, "rgba(255,210,90," + 0.6 * a + ")");
+        }
+      } else if (h.kind === "cone") {
+        wedge(h.x, h.y, h.a, h.spread, h.len, WARN); wedge(h.x, h.y, h.a, h.spread, h.len * p, WARN_FILL);
+      } else if (h.kind === "cross") {
+        for (let k = 0; k < 4; k++) { const a = h.a + k * Math.PI / 2; lane(h.x, h.y, a, h.len, h.w, WARN); lane(h.x, h.y, a, h.len * p, h.w, WARN_FILL); }
+      } else if (h.kind === "ring") {
+        if (h.t < h.delay) { g.strokeStyle = "rgba(255,60,60," + (0.25 + p * 0.4) + ")"; g.lineWidth = 6; g.beginPath(); g.ellipse(h.x, h.y, h.r0 + 30 * p, (h.r0 + 30 * p) * 0.85, 0, 0, 6.2832); g.stroke(); }
+        else if (h.R) {
+          g.strokeStyle = "rgba(200,235,255,.85)"; g.lineWidth = 24; g.beginPath(); g.ellipse(h.x, h.y, h.R, h.R, 0, 0, 6.2832); g.stroke();
+          g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 6; g.stroke();
+        }
+      }
+    } else if (h.kind === "drop") { // a blob falling onto its mark
+      const fall = (1 - p) * 220;
+      ell(h.x, h.y - fall - 10, 12, 12, h.pool === "web" ? "#f4f4ff" : "#ff7a2a");
+    } else if (h.kind === "orb" || h.kind === "shot") {
+      const s = h.kind === "orb" ? h.r * Math.min(1, 0.3 + h.t * 1.5) : h.r, col = h.owner.boss.col;
+      if (h.kind === "shot") ell(h.x - h.vx * 0.05, h.y - h.vy * 0.05, s * 0.8, s * 0.8, "rgba(255,150,60,.35)");
+      ell(h.x, h.y - 14, s + 8 + Math.sin(t * 8 + h.x) * 2, s + 8, "rgba(255,240,200,.22)");
+      ell(h.x, h.y - 14, s, s, h.kind === "shot" ? "#ff8a3a" : col); ell(h.x - s * 0.3, h.y - 14 - s * 0.3, s * 0.35, s * 0.35, "#fff");
+    }
+  }
+}
+/** Marks for guardian moves that the guardian does with its own body. */
+function drawActs() {
+  for (const n of nodes) {
+    const A = n.act;
+    if (!A || n.t > 0) continue;
+    if (A.m === "charge" && A.t < A.wind) {
+      const p = A.t / A.wind;
+      lane(n.x, n.y, A.a, 460, n.r, WARN); lane(n.x, n.y, A.a, 460 * p, n.r, WARN_FILL);
+    } else if (A.m === "leap" || A.m === "blink") {
+      const r = A.m === "leap" ? LEAP_R : BLINK_R, p = A.t / A.wind;
+      ell(A.tx, A.ty, r, r, WARN); ell(A.tx, A.ty, r * p, r * p, WARN_FILL);
+      if (A.m === "leap") ell(n.x, n.y + 10, n.r * (1 - n.lift / 220), n.r * 0.4, "rgba(0,0,0,.3)");
+    } else if (A.m === "volley") {
+      ell(n.x, n.y - 30, 30 + A.t * 40, 30 + A.t * 40, "rgba(255,140,60," + (0.15 + A.t * 0.5) + ")");
+    }
+  }
 }
 
 /** The hero: a mossy stone golem with a glowing heart. */
@@ -198,6 +270,7 @@ function drawHero(t) {
   const list = arms(), arm = h => { weaponShape(g, h.id, h.px, h.py, h.aim); ell(h.px, h.py, 8.5, 8.5, INK); ell(h.px, h.py, 6.6, 6.6, "#8894ae"); ell(h.px - 2, h.py - 2, 2.6, 2.6, "#bcc6da"); };
   list.filter(h => h.py < y - 10).forEach(arm);
   if (hero.hurt > 0) g.globalAlpha = 0.55;
+  if (hero.dash > 0) g.globalAlpha = 0.75;
   stamp(g, golemSprite(view), x, y + 7 + bob, false, (flip ? -1 : 1) * 1.2, 1.2);
   g.globalAlpha = 1;
   if (view !== "back") {
@@ -288,6 +361,8 @@ function draw(t, dt) {
   const vis = o => o.x > vx0 - 130 && o.x < vx1 + 130 && o.y > vy0 - 100 && o.y < vy1 + 200;
   drawGround(vx0, vy0, vx1, vy1);
   SPRINGS.forEach(s => { if (vis(s)) drawSpring(s, t); });
+  drawHazards(t, false);
+  drawActs();
   for (const n of nodes) if (n.boss && n.wind > 0) {
     ell(n.sx, n.sy, 115, 115, "rgba(255,60,60,.22)");
     ell(n.sx, n.sy, 115 * (1 - n.wind / 1.1), 115 * (1 - n.wind / 1.1), "rgba(255,60,60,.4)");
@@ -302,11 +377,13 @@ function draw(t, dt) {
   list.push([hero.y, () => drawHero(t)]);
   list.sort((a, b) => a[0] - b[0]);
   for (const it of list) it[1]();
+  drawHazards(t, true);
   bar(hero.x, hero.y - 72, 58, hero.hp / S.maxHp, "#45d16a", short(Math.ceil(hero.hp)));
   for (const f of fx) {
     const p = f.t / f.life;
     g.globalAlpha = 1 - p * p;
     if (f.kind === "text") label(f.text, f.x, f.y - p * 26, f.big ? 20 : 15, f.col);
+    else if (f.kind === "ghost") { const [v, fl] = golemView(f.face); g.globalAlpha = 0.4 * (1 - p); stamp(g, golemSprite(v), f.x, f.y + 7, false, (fl ? -1 : 1) * 1.2, 1.2); }
     else if (f.kind === "bit") { g.fillStyle = f.col; g.fillRect(f.x - 3, f.y - 3, 6, 6); }
     else { g.strokeStyle = f.col; g.lineWidth = 6 * (1 - p); g.beginPath(); g.arc(f.x, f.y - 10, 20 + p * 14, f.a, f.a + 2.2); g.stroke(); }
     g.globalAlpha = 1;
@@ -393,6 +470,9 @@ function hud() {
     $("bShop").classList.toggle("alert", Object.keys(FORGE).some(k => S.coins >= forgePrice(k)));
     $("bBag").classList.toggle("alert", betterInBag());
   }
+  const dashLeft = clamp(hero.dashCd / DASH_COOLDOWN, 0, 1);
+  $("dashcd").style.height = (dashLeft * 100) + "%";
+  $("bDash").classList.toggle("ready", dashLeft <= 0);
   for (const el of $("slots").children) {
     const id = el.dataset.id;
     if (id) el.lastChild.style.height = (clamp((hero.swing[id] || 0) / WEAPONS[id].cd, 0, 1) * 100) + "%";
@@ -411,7 +491,7 @@ function showTitle() {
   let old = false;
   try { old = !save && !!localStorage.getItem("stonewake-save-1"); } catch (e) { /* private mode */ }
   open("title", "<h1>Stonewake</h1>" + (old ? "<p style='color:#ffc94a'>The mountain has been rebuilt with new rules, so this is a fresh start.</p>" : "") + "<p>You are a golem woken without a heart. Smash what grows on the mountain to grow stronger, forge weapons, and take back seven heartshards from their guardians. Each one returns a memory of who carved you.</p>" +
-    "<p>Every kill makes you a little stronger. Guardians drop weapons, and come back tougher: beat them again to add their attack once more.</p><p><b>Drag anywhere to walk</b> (or WASD / arrows). Attacks happen by themselves when you are close. Stand in a turquoise spring to heal. Step out of red circles.</p>" +
+    "<p>Every kill makes you a little stronger. Guardians drop weapons, and come back tougher: beat them again to add their attack once more.</p><p><b>Drag anywhere to walk</b> (or WASD / arrows). Attacks happen by themselves when you are close. Stand in a turquoise spring to heal.</p><p><b>Tap Dodge</b> (or Space) to roll: nothing can hurt you mid-roll. Every guardian has its own move. Red marks show where it will land, so walk clear or roll through.</p>" +
     '<button class="btn" id="go">' + (save ? "Continue (" + (save.bk || []).slice(0, 7).filter(k => k > 0).length + "/7 shards)" : "Wake up") + "</button>" +
     (save ? '<button class="btn dark" id="new">New game</button>' : "") + '<a class="home" href="../../">← All apps</a>');
   const begin = data => { duel = null; engaged = 0; stories.length = 0; load(data); started = true; cam.x = hero.x; cam.y = hero.y; hudKey = ""; close(); if (!S.kills) say("Smash something close by", hero.x, hero.y - 90, "#fff", true); };
@@ -527,6 +607,10 @@ for (const [el, fn] of [[$("bBag"), showBag], [$("bShop"), () => showShop()], [$
   el.addEventListener("pointerup", e => { if (!e.isPrimary && !paused) { e.preventDefault(); fn(); } });
 }
 
+// the roll answers the moment a finger lands, even while another finger steers
+$("bDash").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (!paused && started) requestDash(); });
+$("bDash").addEventListener("contextmenu", e => e.preventDefault());
+
 $("screen").addEventListener("click", e => { if (e.target === $("screen") && !["title", "story", "win"].includes(panelName)) close(); });
 
 // ---------------------------------------------------------------- input
@@ -535,6 +619,7 @@ const DIRS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1],
 function keyInput() { let x = 0, y = 0; for (const k of keys) { x += DIRS[k][0]; y += DIRS[k][1]; } input.x = clamp(x, -1, 1); input.y = clamp(y, -1, 1); }
 window.addEventListener("keydown", e => {
   if (e.code === "Escape" && started && panelName !== "title") { paused ? close() : showMenu(); return; }
+  if ((e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") && !paused && started) { if (!e.repeat) requestDash(); e.preventDefault(); return; }
   if (DIRS[e.code] && !paused) { keys.add(e.code); keyInput(); e.preventDefault(); }
 });
 window.addEventListener("keyup", e => { if (keys.delete(e.code)) keyInput(); });

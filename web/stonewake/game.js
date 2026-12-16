@@ -218,7 +218,7 @@ function memories() {
 
 // ---------------------------------------------------------------- state
 let S;
-let nodes = [], chests = [], fx = [];
+let nodes = [], chests = [], fx = [], hazards = [];
 let hero, input = { x: 0, y: 0 }, events = [];
 const SPRINGS = ["start", "mspring", "fspring", "cspring", "vspring"].map((k, z) => ({ x: PT[k][0], y: PT[k][1], z }));
 
@@ -325,7 +325,7 @@ function makeBoss(b) {
   const rank = S.bk[b.id];
   const hp = Math.round(b.hp * (1 + 0.6 * rank));
   return { boss: b, k: { z: b.z, enemy: true, weak: b.weak, resist: b.resist, col: b.col, look: "boss" }, x: b.x, y: b.y, hx: b.x, hy: b.y,
-    r: b.final ? 62 : 46, hp, max: hp, dmg: Math.round(b.dmg * (1 + 0.15 * rank)), rank, t: S.bt[b.id] || 0, cd: 1.6, hit: 0, slam: 5, wind: 0, sx: 0, sy: 0 };
+    r: b.final ? 62 : 46, hp, max: hp, dmg: Math.round(b.dmg * (1 + 0.15 * rank)), rank, t: S.bt[b.id] || 0, cd: 1.6, hit: 0, slam: 3.5, wind: 0, sx: 0, sy: 0, count: 0, act: null, lift: 0, engaged: false };
 }
 /** The Visitor only appears once both keepers have fallen. */
 const bossPresent = b => b.id !== 10 || (S.bk[8] > 0 && S.bk[9] > 0);
@@ -341,8 +341,12 @@ function load(data) {
   }
   buildWorld();
   addBosses();
-  hero = { x: S.x, y: S.y, r: 22, hp: clamp(S.hp || S.maxHp, 1, S.maxHp), face: Math.PI / 2, swing: {}, moving: false, hurt: 0, lastHurt: 9 };
+  hero = { x: S.x, y: S.y, r: 22, hp: clamp(S.hp || S.maxHp, 1, S.maxHp), face: Math.PI / 2, swing: {}, moving: false, hurt: 0, lastHurt: 9,
+    dash: 0, dashCd: 0, dx: 0, dy: 1, dodged: false, ghostT: 0, slow: false };
+  hazards = []; dashQueued = false;
   if (Array.isArray(S.chestT)) chests.forEach((c, i) => { c.t = S.chestT[i] || 0; });
+  // foes you smashed stay gone until their own timer runs out, even across a reload
+  if (Array.isArray(S.nodeT)) nodes.filter(n => !n.boss).forEach((n, i) => { n.t = Math.max(0, +S.nodeT[i] || 0); });
   autoEquip();
   fx = []; events = [];
 }
@@ -417,6 +421,7 @@ function kill(n) {
 }
 
 function hurt(d) {
+  if (hero.dash > 0) { if (!hero.dodged) { hero.dodged = true; say("dodged", hero.x, hero.y - 40, "#9ff0ff"); emit("dodge"); } return; }
   const taken = Math.max(1, Math.round(d - armourBlock(d)));
   hero.hp -= taken; hero.hurt = 0.2; hero.lastHurt = 0;
   say("-" + taken, hero.x, hero.y - 40, "#ff5a5a");
@@ -429,7 +434,8 @@ function die() {
   S.coins -= Math.floor(S.coins * 0.1);
   const s = SPRINGS[S.spring];
   hero.x = s.x; hero.y = s.y; hero.hp = S.maxHp;
-  for (const n of nodes) if (n.k.enemy) { n.x = n.hx; n.y = n.hy; n.cd = 1.5; if (n.boss) { n.hp = n.max; n.wind = 0; n.slam = 5; } }
+  for (const n of nodes) if (n.k.enemy) { n.x = n.hx; n.y = n.hy; n.cd = 1.5; if (n.boss) { n.hp = n.max; n.wind = 0; n.slam = 3.5; n.act = null; n.lift = 0; n.count = 0; } }
+  hazards = []; hero.dash = 0;
   emit("death");
 }
 
@@ -446,8 +452,24 @@ function step(dt) {
   // movement
   const len = Math.hypot(input.x, input.y);
   hero.moving = len > 0.12;
-  if (hero.moving) {
-    const sp = 1.8 * S.speed * Math.min(1, len);
+  hero.dashCd = Math.max(0, hero.dashCd - dt);
+  if (dashQueued) {
+    dashQueued = false;
+    if (hero.dashCd <= 0) {
+      const a = hero.moving ? Math.atan2(input.y, input.x) : hero.face;
+      hero.dx = Math.cos(a); hero.dy = Math.sin(a); hero.face = a;
+      hero.dash = DASH_TIME; hero.dashCd = DASH_COOLDOWN; hero.dodged = false; hero.ghostT = 0;
+      emit("dash");
+    }
+  }
+  if (hero.dash > 0) {
+    hero.dash -= dt;
+    const sp = 1.8 * S.speed * DASH_SPEED;
+    hero.x += hero.dx * sp * dt; hero.y += hero.dy * sp * dt;
+    keepOnPath(hero, hero.r);
+    if ((hero.ghostT -= dt) <= 0) { hero.ghostT = 0.035; fx.push({ kind: "ghost", x: hero.x, y: hero.y, face: hero.face, t: 0, life: 0.28 }); }
+  } else if (hero.moving) {
+    const sp = 1.8 * S.speed * Math.min(1, len) * (hero.slow ? 0.45 : 1);
     hero.x += input.x / len * sp * dt; hero.y += input.y / len * sp * dt;
     hero.face = Math.atan2(input.y, input.x);
     keepOnPath(hero, hero.r);
@@ -481,26 +503,33 @@ function step(dt) {
     const d = dist(n.x, n.y, hero.x, hero.y), home = dist(hero.x, hero.y, n.hx, n.hy);
     const reach = n.r + hero.r + 14;
     const chasing = d < (n.boss ? 260 : 170) && home < (n.boss ? 340 : 300);
+    n.engaged = chasing;
     if (chasing) {
-      n.mv = d > reach - 6;
+      n.mv = d > reach - 6 && !n.act;
       if (n.mv) { const sp = n.boss ? 85 : 105 * (n.k.spd || 1); n.x += (hero.x - n.x) / d * sp * dt; n.y += (hero.y - n.y) / d * sp * dt; keepOnPath(n, n.r); }
       n.cd -= dt;
       const base = n.boss ? n.dmg : Math.round(Z.dmg[n.k.z] * (n.k.look === "beast" ? 0.7 : 0.5));
       if (n.boss) {
         // telegraphed ground slam: walk out of the circle to dodge
-        if (n.wind > 0) {
+        if (n.act) stepAct(n, dt);
+        else if (n.wind > 0) {
           n.wind -= dt;
           if (n.wind <= 0) { burst(n.sx, n.sy, "#ffd0a0", 24); emit("slam"); if (dist(hero.x, hero.y, n.sx, n.sy) < 115 + hero.r * 0.5) hurt(base * 2.2); }
         } else {
           n.slam -= dt;
-          if (n.slam <= 0) { n.slam = n.boss.final ? 4 : 6; n.wind = 1.1; n.sx = hero.x; n.sy = hero.y; }
+          if (n.slam <= 0) { // the guardian's own move and the ground slam take turns
+            n.slam = n.boss.final ? 4 : 6;
+            if (n.count++ % 2 === 0) startMove(n);
+            else { n.wind = 1.1; n.sx = hero.x; n.sy = hero.y; }
+          }
         }
       }
-      if (n.cd <= 0 && dist(n.x, n.y, hero.x, hero.y) <= reach) { n.cd = n.boss ? 1.3 : 1.5; hurt(base); }
+      if (!n.act && n.cd <= 0 && dist(n.x, n.y, hero.x, hero.y) <= reach) { n.cd = n.boss ? 1.3 : 1.5; hurt(base); }
     } else {
       const back = dist(n.x, n.y, n.hx, n.hy);
       if (back > 3) { n.x += (n.hx - n.x) / back * 120 * dt; n.y += (n.hy - n.y) / back * 120 * dt; }
       n.mv = back > 3; n.wind = 0; n.cd = Math.max(n.cd, 0.8);
+      if (n.boss) { n.act = null; n.lift = 0; }
       if (n.boss) n.hp = Math.min(n.max, n.hp + n.max * 0.06 * dt); // no chipping away between rests
     }
   }
@@ -529,6 +558,8 @@ function step(dt) {
     hero.swing[id] = Math.max(sw, 0);
   }
 
+  stepHazards(dt);
+
   // chests sit at the ends of side routes: coins plus a big bonus
   for (const c of chests) {
     if (c.t > 0) { c.t -= dt; continue; }
@@ -546,6 +577,162 @@ function step(dt) {
   for (const f of fx) { f.t += dt; if (f.kind === "bit") { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 260 * dt; } }
   fx = fx.filter(f => f.t < f.life).slice(-160);
   S.x = hero.x; S.y = hero.y; S.hp = hero.hp; S.chestT = chests.map(c => Math.max(0, Math.round(c.t)));
+  S.nodeT = nodes.filter(n => !n.boss).map(n => Math.max(0, Math.round(n.t * 10) / 10));
+}
+
+// ---------------------------------------------------------------- the dodge roll
+/* A short roll: you cannot be hurt while rolling. */
+const DASH_TIME = 0.24, DASH_COOLDOWN = 1.6, DASH_SPEED = 3.3;
+let dashQueued = false;
+function requestDash() { dashQueued = true; }
+
+// ---------------------------------------------------------------- guardian moves
+/* Every guardian has a move of its own, taken in turn with the ground slam. The Pale Visitor knows several.
+   Everything is shown on the ground first; roll through it or walk clear. */
+const MOVES = ["charge", "leap", "web", "breath", "ring", "lava", "volley", "cross", "orbs", "blink", "visitor"];
+const VISITOR_MOVES = ["breath", "ring", "orbs", "cross", "blink"];
+const MOVE_SAY = { charge: "charges!", leap: "leaps!", web: "spits webs!", breath: "breathes frost!", ring: "cracks the ice!",
+  lava: "spews slag!", volley: "throws embers!", cross: "splits the ground!", orbs: "lets its lights loose!", blink: "steps into shadow!" };
+const LEAP_R = 110, BLINK_R = 100;
+
+function startMove(n) {
+  let m = MOVES[n.boss.id];
+  if (m === "visitor") m = VISITOR_MOVES[(n.count >> 1) % VISITOR_MOVES.length];
+  const a = Math.atan2(hero.y - n.y, hero.x - n.x), dmg = n.dmg, id = n.boss.id;
+  say(MOVE_SAY[m], n.x, n.y - 30, "#ffd0a0", true);
+  emit("warn");
+  const add = h => hazards.push(Object.assign({ owner: n, t: 0, hit: false, dead: false }, h));
+  if (m === "charge") n.act = { m, t: 0, wind: 0.85, run: 0.45, a };
+  else if (m === "leap") n.act = { m, t: 0, wind: 1.15, fx: n.x, fy: n.y, tx: hero.x, ty: hero.y };
+  else if (m === "blink") {
+    const tx = hero.x + Math.cos(a) * 60, ty = hero.y + Math.sin(a) * 60;
+    n.act = { m, t: 0, wind: 0.95, tx, ty };
+  } else if (m === "volley") n.act = { m, t: 0, wind: 0.55, a };
+  else {
+    let wait = 0.9;
+    if (m === "web" || m === "lava") {
+      const px = -Math.sin(a), py = Math.cos(a), spots = m === "web" ? [[0, 0], [85, 0], [-85, 0]] : [[0, 0], [60, 75], [-70, 60]];
+      for (const [side, fwd] of spots) add({ kind: "drop", pool: m, x: hero.x + px * side + Math.cos(a) * fwd, y: hero.y + py * side + Math.sin(a) * fwd,
+        r: m === "web" ? 70 : 64, delay: 0.85, dmg: dmg * (m === "web" ? 0.8 : 1.1) });
+      wait = 0.6;
+    } else if (m === "breath") add({ kind: "cone", x: n.x, y: n.y, a, spread: 0.52, len: 330, delay: 0.95, dmg: dmg * 2 });
+    else if (m === "ring") {
+      add({ kind: "ring", x: n.x, y: n.y, r0: n.r, r1: 440, delay: 0.75, grow: 1.3, dmg: dmg * 1.8 });
+      if (id === 4) add({ kind: "ring", x: n.x, y: n.y, r0: n.r, r1: 440, delay: 1.55, grow: 1.3, dmg: dmg * 1.8 });
+      wait = id === 4 ? 1.6 : 0.8;
+    } else if (m === "cross") {
+      add({ kind: "cross", x: n.x, y: n.y, a, len: 480, w: 34, delay: 1.0, dmg: dmg * 2 });
+      if (n.boss.final) add({ kind: "cross", x: n.x, y: n.y, a: a + Math.PI / 4, len: 480, w: 34, delay: 1.75, dmg: dmg * 2 });
+      wait = n.boss.final ? 1.8 : 1.05;
+    } else if (m === "orbs") {
+      for (let i = 0; i < 3; i++) { const b = a + (i - 1) * 2.1; add({ kind: "orb", x: n.x + Math.cos(b) * 70, y: n.y - 20 + Math.sin(b) * 70, vx: 0, vy: 0, r: 16, delay: 0.5, life: 6.5, dmg: dmg * 1.2 }); }
+      wait = 0.5;
+    }
+    n.act = { m: "cast", t: 0, wind: wait };
+  }
+}
+
+/** A guardian busy with its move: it neither walks nor swings until done. */
+function stepAct(n, dt) {
+  const A = n.act;
+  A.t += dt;
+  if (A.m === "charge") {
+    if (A.t < A.wind - 0.3) A.a = Math.atan2(hero.y - n.y, hero.x - n.x); // aims until just before it goes
+    else if (A.t >= A.wind) {
+      if (A.t >= A.wind + A.run) { n.act = null; return; }
+      n.x += Math.cos(A.a) * 950 * dt; n.y += Math.sin(A.a) * 950 * dt; keepOnPath(n, n.r);
+      if (Math.random() < 0.4) burst(n.x, n.y + 20, "#c9a77a", 2);
+      if (!A.hit && dist(n.x, n.y, hero.x, hero.y) < n.r + hero.r) { A.hit = true; hurt(n.dmg * 1.8); }
+    }
+  } else if (A.m === "leap") {
+    if (A.t < 0.6) { A.tx = hero.x; A.ty = hero.y; } // follows you, then commits
+    const p = clamp((A.t - 0.6) / (A.wind - 0.6), 0, 1);
+    n.x = A.fx + (A.tx - A.fx) * p; n.y = A.fy + (A.ty - A.fy) * p; n.lift = Math.sin(p * Math.PI) * 110;
+    if (A.t >= A.wind) {
+      n.lift = 0; n.act = null; keepOnPath(n, n.r);
+      burst(A.tx, A.ty, "#7fd19b", 26); emit("slam");
+      if (dist(hero.x, hero.y, A.tx, A.ty) < LEAP_R + hero.r * 0.5) hurt(n.dmg * 2);
+    }
+  } else if (A.m === "blink") {
+    if (A.t >= A.wind) {
+      burst(n.x, n.y, "#57507f", 18); n.x = A.tx; n.y = A.ty; keepOnPath(n, n.r); n.act = null;
+      burst(A.tx, A.ty, "#b9b2ff", 26); emit("slam");
+      if (dist(hero.x, hero.y, A.tx, A.ty) < BLINK_R + hero.r * 0.5) hurt(n.dmg * 2);
+    }
+  } else if (A.m === "volley") {
+    if (A.t >= A.wind) {
+      const a = Math.atan2(hero.y - n.y, hero.x - n.x);
+      for (let i = -2; i <= 2; i++) {
+        const b = a + i * 0.24;
+        hazards.push({ owner: n, kind: "shot", x: n.x + Math.cos(b) * 40, y: n.y - 20 + Math.sin(b) * 40, vx: Math.cos(b) * 300, vy: Math.sin(b) * 300, r: 13, life: 2.4, t: 0, delay: 0, dmg: n.dmg, hit: false, dead: false });
+      }
+      emit("slam"); n.act = null;
+    }
+  } else if (A.t >= A.wind) n.act = null;
+}
+
+/** Distance from a point to a segment that starts at (x, y) and runs len along angle a. */
+function toArm(px, py, x, y, a, len) {
+  const ux = Math.cos(a), uy = Math.sin(a), t = clamp((px - x) * ux + (py - y) * uy, 0, len);
+  return dist(px, py, x + ux * t, y + uy * t);
+}
+
+function stepHazards(dt) {
+  hero.slow = false;
+  const live = new Set(nodes), deaths = S.deaths;
+  for (const h of hazards) {
+    if (S.deaths !== deaths) break; // crumbled: everything was cleared
+    if (!live.has(h.owner) || h.owner.t > 0 || !h.owner.engaged) { h.dead = true; continue; }
+    h.t += dt;
+    const d = dist(hero.x, hero.y, h.x, h.y), ready = h.t >= h.delay;
+    if (h.kind === "drop") {
+      if (!ready) continue;
+      h.dead = true;
+      burst(h.x, h.y, h.pool === "web" ? "#eef" : "#ff7a2a", 12);
+      if (d < h.r + hero.r * 0.5) hurt(h.dmg);
+      hazards.push({ owner: h.owner, kind: "pool", pool: h.pool, x: h.x, y: h.y, r: h.r, life: h.pool === "web" ? 5 : 6, t: 0, delay: 0, tick: 0,
+        dmg: h.owner.dmg * 0.35, hit: false, dead: false });
+    } else if (h.kind === "pool") {
+      if (h.t > h.life) { h.dead = true; continue; }
+      if (d > h.r + hero.r * 0.3) continue;
+      if (h.pool === "web") hero.slow = true;
+      else if ((h.tick -= dt) <= 0) { h.tick = 0.5; hurt(h.dmg); }
+    } else if (h.kind === "cone") {
+      if (!ready) continue;
+      h.dead = true;
+      const a = Math.atan2(hero.y - h.y, hero.x - h.x), off = Math.abs(((a - h.a) % 6.2832 + 9.4248) % 6.2832 - 3.1416);
+      for (let i = 0; i < 14; i++) { const b = h.a + (Math.random() - 0.5) * h.spread * 2, r = Math.random() * h.len; burst(h.x + Math.cos(b) * r, h.y + Math.sin(b) * r, "#dff2ff", 1); }
+      emit("slam");
+      if (d < h.len + hero.r * 0.5 && off < h.spread + 0.08) hurt(h.dmg);
+    } else if (h.kind === "ring") {
+      if (!ready) continue;
+      const p = (h.t - h.delay) / h.grow;
+      if (p >= 1) { h.dead = true; continue; }
+      h.R = h.r0 + (h.r1 - h.r0) * p;
+      if (!h.hit && Math.abs(d - h.R) < 14 + hero.r * 0.6) { h.hit = true; hurt(h.dmg); }
+    } else if (h.kind === "cross") {
+      if (!ready) continue;
+      h.dead = true;
+      emit("slam");
+      let near = 1e9;
+      for (let k = 0; k < 4; k++) {
+        const a = h.a + k * Math.PI / 2;
+        near = Math.min(near, toArm(hero.x, hero.y, h.x, h.y, a, h.len));
+        for (let i = 1; i <= 5; i++) burst(h.x + Math.cos(a) * h.len * i / 5, h.y + Math.sin(a) * h.len * i / 5, "#9b8fd0", 2);
+      }
+      if (near < h.w + hero.r * 0.5) hurt(h.dmg);
+    } else if (h.kind === "orb" || h.kind === "shot") {
+      if (h.t > h.life) { h.dead = true; burst(h.x, h.y, h.owner.boss.col, 6); continue; }
+      if (!ready) continue;
+      if (h.kind === "orb") { // drifts after you, slowly turning
+        const sp = 135, ax = (hero.x - h.x) / (d || 1) * sp, ay = (hero.y - h.y) / (d || 1) * sp, k = Math.min(1, dt * 1.6);
+        h.vx += (ax - h.vx) * k; h.vy += (ay - h.vy) * k;
+      }
+      h.x += h.vx * dt; h.y += h.vy * dt;
+      if (hero.dash <= 0 && dist(hero.x, hero.y, h.x, h.y) < h.r + hero.r * 0.7) { h.dead = true; burst(h.x, h.y, h.owner.boss.col, 10); hurt(h.dmg); }
+    }
+  }
+  hazards = hazards.filter(h => !h.dead);
 }
 
 // ---------------------------------------------------------------- the forge
