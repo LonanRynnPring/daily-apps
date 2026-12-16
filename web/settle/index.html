@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d2a2a">
+<title>Settle</title>
+<style>
+:root {
+  --bg: #f4efe6; --card: #fffaf2; --ink: #2b2a27; --muted: #6f6a61; --line: #e3dccf;
+  --accent: #3f8f7f; --accent-ink: #fff; --soft: #e2efe9; --warn: #b4552d; --warn-soft: #f8e6dc;
+  --r: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161d1d; --card: #1f2a2a; --ink: #ecebe6; --muted: #a2aaa6; --line: #2f3d3c;
+    --accent: #6cc3ad; --accent-ink: #0f1a18; --soft: #233634; --warn: #f0a07a; --warn-soft: #3a2a22; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+main { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px calc(env(safe-area-inset-bottom, 0px) + 96px); }
+h1 { font-size: 26px; margin: 4px 0 2px; letter-spacing: -.01em; }
+h2 { font-size: 19px; margin: 0 0 8px; }
+h3 { font-size: 15px; margin: 14px 0 6px; }
+p { margin: 0 0 10px; }
+.muted { color: var(--muted); font-size: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; margin: 12px 0; }
+.btn { display: block; width: 100%; min-height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font: 600 17px system-ui, sans-serif; cursor: pointer; padding: 10px 14px; }
+.btn.ghost { background: var(--soft); color: var(--ink); }
+.btn:disabled { opacity: .5; }
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; }
+nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 5; }
+nav button { flex: 1; max-width: 104px; min-height: 60px; border: 0; background: none; color: var(--muted); font: 600 12px system-ui, sans-serif; cursor: pointer; }
+nav button span { display: block; font-size: 21px; line-height: 1.2; }
+nav button.on { color: var(--accent); }
+.scale { display: flex; gap: 6px; margin: 8px 0 4px; }
+.scale button { flex: 1; min-height: 56px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font: 700 18px system-ui, sans-serif; cursor: pointer; padding: 4px 0; }
+.scale button small { display: block; font: 500 10px system-ui, sans-serif; color: var(--muted); }
+.scale button.on { border-color: var(--accent); background: var(--soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.chip { min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font: 500 14px system-ui, sans-serif; cursor: pointer; }
+.chip.on { border-color: var(--accent); background: var(--soft); }
+textarea { width: 100%; min-height: 64px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; padding: 10px; resize: vertical; }
+.step-count { font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.time { font: 700 44px/1.1 ui-rounded, system-ui, sans-serif; text-align: center; margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
+.bar { height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; margin: 8px 0 12px; }
+.bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s linear; }
+.breath { position: relative; width: 220px; height: 220px; margin: 14px auto; }
+.breath .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px dashed var(--line); }
+.breath .ball { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #9fe0cf, var(--accent)); transform: scale(.45); }
+.breath .say { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 20px system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.3); }
+ul.tips { padding-left: 20px; margin: 6px 0; }
+ul.tips li { margin: 6px 0; }
+.flag { background: var(--warn-soft); border-color: transparent; }
+.flag h2 { color: var(--warn); }
+.entry { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.entry:first-child { border-top: 0; }
+.entry b { font-size: 15px; }
+.pill { display: inline-block; min-width: 32px; text-align: center; border-radius: 99px; padding: 2px 8px; font-weight: 700; font-size: 13px; }
+.x { border: 0; background: none; color: var(--muted); font-size: 18px; min-width: 40px; min-height: 40px; cursor: pointer; }
+.pattern { display: grid; grid-template-columns: 110px 1fr 44px; gap: 8px; align-items: center; font-size: 14px; margin: 6px 0; }
+.pattern .track { height: 14px; border-radius: 99px; background: var(--soft); position: relative; overflow: hidden; }
+.pattern .track i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 99px; }
+.legend { font-size: 13px; color: var(--muted); }
+.toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 9; }
+.toast.show { opacity: 1; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+/* Settle: a comfort companion for that over-full feeling after a meal. Everything stays on this device. */
+
+const KEY = "settle-v1";
+const LEVELS = [
+  [1, "Comfy"], [2, "Satisfied"], [3, "Full"], [4, "Too full"], [5, "Painful"]
+];
+const TAGS = ["Ate quickly", "Big portion", "Fizzy drink", "Fried or fatty", "Spicy", "Beans or lentils", "Dairy", "Alcohol", "Late evening", "Stressed", "Lay down soon after"];
+const PILL = ["", "#5fb89c", "#8fbf6a", "#e0b64a", "#e08a4a", "#d9584a"];
+
+/* The guided routine. Times are in seconds; 0 means no timer, just a prompt. */
+const ROUTINE = [
+  { title: "Make some room", secs: 60, body: "Sit up tall or stand. Loosen your belt or waistband. Let your shoulders drop. Staying upright helps your stomach empty and keeps acid down where it belongs." },
+  { title: "Slow belly breathing", secs: 180, breathe: true, body: "Breathe in through your nose so your belly rises, then breathe out slowly for longer than you breathed in. Follow the circle." },
+  { title: "A gentle stroll", secs: 600, walk: true, body: "An easy walk after eating helps digestion get moving. Slow is fine: you should still be able to chat comfortably. Indoors, round the room or the garden all counts." },
+  { title: "A warm sip", secs: 0, body: "Small sips of something warm can ease that heavy feeling: water, ginger tea, or peppermint tea (skip peppermint if you get heartburn). Avoid fizzy drinks for now; they add gas." },
+  { title: "Gentle tummy rub", secs: 90, body: "Optional. With a flat hand, make slow clockwise circles round your belly button, gently. Stop if anything hurts." }
+];
+const WALK_PROMPTS = ["Easy pace. Swing your arms a little.", "Notice your feet on the ground.", "Breathe out a little longer than you breathe in.", "Slower is fine. This is not exercise, just movement.", "Look at something far away for a moment.", "Halfway. You are doing great."];
+
+let store = { log: [], sessions: [] };
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.log)) store = Object.assign(store, s); } catch (e) { /* storage blocked: work in memory */ }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* storage blocked */ } }
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let tab = "now", run = null, timerId = 0, wakeLock = null, audio = null;
+
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2000); }
+
+function chime() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audio.currentTime;
+    [523.25, 783.99].forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + i * 0.18); g.gain.exponentialRampToValueAtTime(0.12, t + i * 0.18 + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 1.2);
+      o.connect(g); g.connect(audio.destination); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 1.3);
+    });
+  } catch (e) { /* no sound available */ }
+  if (navigator.vibrate) navigator.vibrate([60, 80, 60]);
+}
+async function keepAwake(on) {
+  try {
+    if (on && "wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); }
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { wakeLock = null; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && run) keepAwake(true); });
+
+function scale(name, value) {
+  return '<div class="scale" role="radiogroup">' + LEVELS.map(([n, label]) =>
+    '<button type="button" role="radio" aria-checked="' + (value === n) + '" class="' + (value === n ? "on" : "") + '" data-' + name + '="' + n + '">' + n + "<small>" + label + "</small></button>").join("") + "</div>";
+}
+const pill = n => '<span class="pill" style="background:' + PILL[n] + ';color:#1a1a1a">' + n + "</span>";
+const fmt = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const when = ts => { const d = new Date(ts); return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); };
+
+// ------------------------------------------------------------ Now: the guided routine
+function viewNow() {
+  if (run) return viewRun();
+  const last = store.sessions[store.sessions.length - 1];
+  let h = "<h1>Feeling too full?</h1><p class='muted'>A calm 15-minute routine to help that heavy, stuffed feeling pass. Skip any step you like.</p>";
+  h += "<div class='card'><h2>How full do you feel right now?</h2>" + scale("start", null) + "<p class='muted'>Tap a number to begin.</p></div>";
+  if (last && last.after) h += "<div class='card'><p class='muted'>Last time: " + pill(last.before) + " to " + pill(last.after) + " over " + Math.max(1, Math.round((last.end - last.start) / 60000)) + " minutes.</p></div>";
+  h += "<div class='card'><h2>Just want one thing?</h2><div class='row'><button class='btn ghost' data-go='breathe'>Breathe</button><button class='btn ghost' data-go='ease'>Quick fixes</button></div></div>";
+  return h;
+}
+function startRun(before) {
+  run = { before, step: 0, start: Date.now(), stepStart: Date.now(), paused: 0, pausedAt: 0, done: false };
+  keepAwake(true);
+  render();
+}
+function elapsed() { return ((run.pausedAt || Date.now()) - run.stepStart - run.paused) / 1000; }
+function viewRun() {
+  if (run.done) {
+    return "<h1>How do you feel now?</h1><p class='muted'>You started at " + pill(run.before) + ". Fullness often keeps easing over the next hour.</p><div class='card'>" + scale("after", null) +
+      "</div><button class='btn ghost' data-endskip>Skip</button>";
+  }
+  const st = ROUTINE[run.step], left = st.secs ? Math.max(0, st.secs - elapsed()) : 0;
+  let h = "<div class='step-count'>Step " + (run.step + 1) + " of " + ROUTINE.length + "</div><h1>" + st.title + "</h1>";
+  h += "<div class='card'><p>" + st.body + "</p>";
+  if (st.breathe) h += breathMarkup();
+  if (st.secs) h += "<div class='time' id='clock'>" + fmt(left) + "</div><div class='bar'><i id='prog' style='width:" + (100 * (1 - left / st.secs)) + "%'></i></div>";
+  if (st.walk) h += "<p class='muted' id='walkSay' style='text-align:center'>" + WALK_PROMPTS[0] + "</p>";
+  h += "</div><div class='row'>";
+  if (st.secs) h += "<button class='btn ghost' data-pause>" + (run.pausedAt ? "Resume" : "Pause") + "</button>";
+  h += "<button class='btn' data-next>" + (st.secs && left > 0 ? "Skip step" : run.step === ROUTINE.length - 1 ? "Finish" : "Next") + "</button></div>";
+  h += "<p style='text-align:center;margin-top:14px'><button class='x' style='font-size:14px;width:auto' data-stop>Stop the routine</button></p>";
+  return h;
+}
+function nextStep() {
+  if (run.step >= ROUTINE.length - 1) { run.done = true; keepAwake(false); }
+  else { run.step++; run.stepStart = Date.now(); run.paused = 0; run.pausedAt = 0; }
+  render();
+}
+function tick() {
+  if (!run || run.done || tab !== "now") return;
+  const st = ROUTINE[run.step];
+  if (st.breathe) breathFrame();
+  if (!st.secs || run.pausedAt) return;
+  const e = elapsed(), left = Math.max(0, st.secs - e);
+  const c = $("clock"), p = $("prog");
+  if (c) c.textContent = fmt(left);
+  if (p) p.style.width = (100 * (1 - left / st.secs)) + "%";
+  if (st.walk && $("walkSay")) $("walkSay").textContent = WALK_PROMPTS[Math.min(WALK_PROMPTS.length - 1, Math.floor(e / 100))];
+  if (left <= 0 && !run.rang) { run.rang = true; chime(); const b = document.querySelector("[data-next]"); if (b) b.textContent = run.step === ROUTINE.length - 1 ? "Finish" : "Next"; }
+  if (left > 0) run.rang = false;
+}
+function finish(after) {
+  store.sessions.push({ before: run.before, after: after || null, start: run.start, end: Date.now() });
+  save(); run = null; keepAwake(false);
+  toast(after ? "Saved. Be gentle with yourself." : "Saved.");
+  render();
+}
+
+// ------------------------------------------------------------ breathing: in 4, out 6
+const IN = 4, OUT = 6;
+let breathT0 = 0;
+function breathMarkup() { breathT0 = breathT0 || performance.now(); return "<div class='breath'><div class='ring'></div><div class='ball' id='ball'></div><div class='say' id='bsay'>Breathe in</div></div>"; }
+function breathFrame() {
+  const ball = $("ball"), say = $("bsay");
+  if (!ball) return;
+  const t = ((performance.now() - breathT0) / 1000) % (IN + OUT), inhale = t < IN;
+  const p = inhale ? t / IN : 1 - (t - IN) / OUT, ease = 0.5 - Math.cos(p * Math.PI) / 2;
+  ball.style.transform = "scale(" + (0.45 + 0.55 * ease).toFixed(3) + ")";
+  const label = inhale ? "Breathe in" : "Breathe out";
+  if (say.textContent !== label) say.textContent = label;
+}
+function viewBreathe() {
+  return "<h1>Breathe</h1><p class='muted'>Slow breathing with a longer out-breath helps your body switch into rest-and-digest mode. In for " + IN + ", out for " + OUT + ". Let your belly, not your chest, do the moving.</p><div class='card'>" + breathMarkup() + "</div>";
+}
+
+// ------------------------------------------------------------ Ease: quick fixes and when to get help
+function viewEase() {
+  return "<h1>Quick fixes</h1><p class='muted'>Things that commonly help an over-full stomach. Everyone is different, so notice what works for you.</p>" +
+    "<div class='card'><h2>Right now</h2><ul class='tips'>" +
+    "<li><b>Stay upright</b> for a couple of hours. If you need to lie down, lying on your left side may help.</li>" +
+    "<li><b>Loosen</b> anything tight round your middle.</li>" +
+    "<li><b>Walk gently</b> for 10 to 15 minutes.</li>" +
+    "<li><b>Sip, don't gulp</b>: warm water or ginger tea. Peppermint tea helps some people but can make heartburn worse.</li>" +
+    "<li><b>Skip fizzy drinks, chewing gum and smoking</b> for a while; they add swallowed air and gas.</li>" +
+    "<li><b>Don't do hard exercise</b> straight after a big meal; save it for later.</li>" +
+    "<li>If you take something from the pharmacy for wind or indigestion, follow the label, and ask a pharmacist if you are unsure what suits you.</li>" +
+    "</ul></div>" +
+    "<div class='card'><h2>Next time</h2><ul class='tips'>" +
+    "<li>Eat a little slower: put your fork down between bites.</li>" +
+    "<li>Pause halfway through to check in with how you feel.</li>" +
+    "<li>Have drinks mostly between meals rather than big glasses with them.</li>" +
+    "<li>Your <a href='#' data-go='patterns'>Patterns</a> page will show which kinds of meals tend to leave you uncomfortable.</li>" +
+    "</ul></div>" +
+    "<div class='card flag'><h2>When to get help</h2><p>This app is for ordinary after-meal fullness, not a diagnosis. Contact a doctor if you have:</p><ul class='tips'>" +
+    "<li>Severe pain, or pain that keeps getting worse</li>" +
+    "<li>Vomiting blood, or black, tarry stools</li>" +
+    "<li>Feeling full after only a small amount of food, often</li>" +
+    "<li>Losing weight without trying, trouble swallowing, or a fever</li>" +
+    "<li>Bloating or fullness that comes back most days for weeks</li></ul>" +
+    "<p><b>Chest pain, or pain spreading to your arm, jaw or back, especially with sweating or breathlessness, can be a heart problem. Call emergency services.</b></p></div>";
+}
+
+// ------------------------------------------------------------ Log
+let draft = { level: null, tags: [], note: "" };
+function viewLog() {
+  let h = "<h1>Log a meal</h1><p class='muted'>A few taps after eating. Over time, Patterns shows what tends to leave you uncomfortable.</p>";
+  h += "<div class='card'><h2>How full did you end up?</h2>" + scale("level", draft.level) +
+    "<h3>Anything about this meal?</h3><div class='chips'>" + TAGS.map(t => "<button type='button' class='chip" + (draft.tags.includes(t) ? " on" : "") + "' data-tag='" + esc(t) + "' aria-pressed='" + draft.tags.includes(t) + "'>" + esc(t) + "</button>").join("") + "</div>" +
+    "<h3>Note (optional)</h3><textarea id='note' maxlength='300' placeholder='What you had, how you felt…'>" + esc(draft.note) + "</textarea>" +
+    "<div style='margin-top:10px'><button class='btn' data-savelog" + (draft.level ? "" : " disabled") + ">Save</button></div></div>";
+  if (store.log.length) {
+    h += "<div class='card'><h2>Recent</h2>";
+    store.log.slice(-30).reverse().forEach(e => {
+      h += "<div class='entry'><div><b>" + when(e.ts) + "</b><br><span class='muted'>" + (e.tags.length ? esc(e.tags.join(", ")) : "No tags") + (e.note ? "<br>" + esc(e.note) : "") + "</span></div><div style='text-align:right'>" + pill(e.level) + "<br><button class='x' aria-label='Delete entry' data-del='" + e.ts + "'>✕</button></div></div>";
+    });
+    h += "</div>";
+  }
+  return h;
+}
+
+// ------------------------------------------------------------ Patterns
+function viewPatterns() {
+  const log = store.log;
+  let h = "<h1>Patterns</h1>";
+  if (log.length < 5) return h + "<div class='card'><p>Log at least 5 meals to start seeing patterns. You have " + log.length + " so far.</p><button class='btn ghost' data-go='log'>Log a meal</button></div>" + sessionsCard();
+  const avg = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const overall = avg(log.map(e => e.level));
+  const rows = TAGS.map(t => {
+    const with_ = log.filter(e => e.tags.includes(t)).map(e => e.level), without = log.filter(e => !e.tags.includes(t)).map(e => e.level);
+    return { t, n: with_.length, w: with_.length ? avg(with_) : 0, wo: without.length ? avg(without) : overall };
+  }).filter(r => r.n >= 2).sort((a, b) => (b.w - b.wo) - (a.w - a.wo));
+  h += "<div class='card'><h2>Average fullness</h2><p class='muted'>Across " + log.length + " meals: <b>" + overall.toFixed(1) + "</b> out of 5.</p>";
+  if (!rows.length) h += "<p class='muted'>Tag a few more meals to compare them.</p>";
+  else {
+    h += "<p class='legend'>Average fullness when each thing was part of the meal. Longer and redder means more uncomfortable. Tags used at least twice.</p>";
+    rows.forEach(r => {
+      const level = Math.max(1, Math.min(5, Math.round(r.w)));
+      h += "<div class='pattern'><span>" + esc(r.t) + "</span><span class='track'><i style='width:" + (r.w / 5 * 100) + "%;background:" + PILL[level] + "'></i></span><span>" + r.w.toFixed(1) + "</span></div>";
+    });
+    const top = rows.filter(r => r.w - r.wo >= 0.5).slice(0, 2);
+    if (top.length) h += "<p style='margin-top:10px'>Meals with <b>" + top.map(r => esc(r.t.toLowerCase())).join("</b> or <b>") + "</b> tend to leave you fuller than your other meals.</p>";
+    else h += "<p style='margin-top:10px' class='muted'>No single thing stands out yet.</p>";
+    h += "<p class='legend'>These are patterns in your own notes, not proof of cause.</p>";
+  }
+  return h + "</div>" + sessionsCard();
+}
+function sessionsCard() {
+  const done = store.sessions.filter(s => s.after);
+  if (!done.length) return "";
+  const drop = done.reduce((a, s) => a + (s.before - s.after), 0) / done.length;
+  return "<div class='card'><h2>Settle routines</h2><p>" + done.length + " finished. On average you went from " +
+    (done.reduce((a, s) => a + s.before, 0) / done.length).toFixed(1) + " to " + (done.reduce((a, s) => a + s.after, 0) / done.length).toFixed(1) +
+    " (" + (drop >= 0 ? drop.toFixed(1) + " lighter" : "no easier") + ").</p></div>";
+}
+
+// ------------------------------------------------------------ shell
+const TABS = [["now", "🌿", "Settle"], ["breathe", "🫧", "Breathe"], ["ease", "💡", "Fixes"], ["log", "📝", "Log"], ["patterns", "📊", "Patterns"]];
+function render() {
+  const v = { now: viewNow, breathe: viewBreathe, ease: viewEase, log: viewLog, patterns: viewPatterns }[tab];
+  $("app").innerHTML = v();
+  $("nav").innerHTML = TABS.map(([id, icon, label]) => "<button class='" + (tab === id ? "on" : "") + "' data-tab='" + id + "' aria-current='" + (tab === id ? "page" : "false") + "'><span>" + icon + "</span>" + label + "</button>").join("");
+}
+function go(t) { tab = t; if (t !== "breathe" && !(run && !run.done && ROUTINE[run.step].breathe)) breathT0 = 0; render(); window.scrollTo(0, 0); }
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button, a[data-go]");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.go) { e.preventDefault(); go(d.go); }
+  else if (d.tab) go(d.tab);
+  else if (d.start) { chimeUnlock(); startRun(+d.start); }
+  else if (d.next !== undefined) nextStep();
+  else if (d.pause !== undefined) {
+    if (run.pausedAt) { run.paused += Date.now() - run.pausedAt; run.pausedAt = 0; } else run.pausedAt = Date.now();
+    render();
+  }
+  else if (d.stop !== undefined) { if (confirm("Stop the routine?")) { run = null; keepAwake(false); render(); } }
+  else if (d.after) finish(+d.after);
+  else if (d.endskip !== undefined) finish(null);
+  else if (d.level) { draft.level = +d.level; render(); }
+  else if (d.tag) { const i = draft.tags.indexOf(d.tag); if (i >= 0) draft.tags.splice(i, 1); else draft.tags.push(d.tag); render(); }
+  else if (d.savelog !== undefined) {
+    store.log.push({ ts: Date.now(), level: draft.level, tags: draft.tags.slice(), note: draft.note.trim() });
+    save(); draft = { level: null, tags: [], note: "" }; toast("Saved"); render();
+  }
+  else if (d.del) {
+    if (confirm("Delete this entry?")) { store.log = store.log.filter(x => String(x.ts) !== d.del); save(); render(); }
+  }
+});
+document.addEventListener("input", e => { if (e.target.id === "note") draft.note = e.target.value; });
+function chimeUnlock() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) { audio = null; } }
+
+function loop() { if (tab === "breathe") breathFrame(); tick(); requestAnimationFrame(loop); }
+setInterval(() => { if (document.hidden) tick(); }, 1000);
+render();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

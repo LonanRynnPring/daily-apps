@@ -120,6 +120,18 @@ footer a { color: inherit; }
           <a class="btn" href="web/stonewake/">Play Stonewake</a>
         </div>
       </article>
+      <article class="app">
+        <div class="top">
+          <div>
+            <div class="tag">Web app · no install</div>
+            <p class="name">Settle</p>
+            <p class="sum">For when you have eaten too much. A calm 15-minute routine (make some room, slow belly breathing, a gentle stroll, a warm sip), quick fixes and when to get help, and a meal log that shows which kinds of meals tend to leave you uncomfortable. Everything stays on your device.</p>
+          </div>
+        </div>
+        <div class="acts">
+          <a class="btn" href="web/settle/">Open Settle</a>
+        </div>
+      </article>
     </div>
   </section>
 
@@ -302,7 +314,7 @@ footer a { color: inherit; }
     apps.sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0));
     $("stats").textContent = "";
     const days = new Set(apps.map((a) => a.date)).size;
-    [[apps.length + " Android apps"], [days + " days"], ["2 web apps"]].forEach(([t]) => {
+    [[apps.length + " Android apps"], [days + " days"], [document.querySelectorAll(".web .app").length + " web apps"]].forEach(([t]) => {
       const sp = document.createElement("span"); sp.textContent = t; $("stats").appendChild(sp);
     });
     render();
