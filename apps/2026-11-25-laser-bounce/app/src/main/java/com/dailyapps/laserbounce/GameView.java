@@ -98,15 +98,30 @@ public class GameView extends View {
     private final RectF rNext = new RectF(), rMenu = new RectF(), rReplay = new RectF();
     private final RectF rPrev = new RectF(), rNextPage = new RectF();
     private final RectF rDaily = new RectF(), rEndless = new RectF(), rSound = new RectF();
+    private final RectF rMusic = new RectF();
+    private final MusicPlayer music = new MusicPlayer();
+    private boolean musicOn, inFront;
 
     public GameView(Context c) {
         super(c);
         prefs = c.getSharedPreferences("laserbounce", Context.MODE_PRIVATE);
         sounds.enabled = prefs.getBoolean("sound", true);
+        musicOn = prefs.getBoolean("music", true);
         setKeepScreenOn(true);
     }
 
+    public void resume() {
+        inFront = true;
+        if (musicOn) music.start();
+    }
+
+    public void pause() {
+        inFront = false;
+        music.stop();
+    }
+
     public void release() {
+        music.stop();
         sounds.release();
     }
 
@@ -170,6 +185,7 @@ public class GameView extends View {
         rDaily.set(20 * u, 108 * u, 20 * u + mw * 1.15f, 150 * u);
         rEndless.set(30 * u + mw * 1.15f, 108 * u, 30 * u + mw * 2.3f, 150 * u);
         rSound.set(40 * u + mw * 2.3f, 108 * u, W - 20 * u, 150 * u);
+        rMusic.set(W - 50 * u, 14 * u, W - 8 * u, 56 * u);
     }
 
     public boolean onBack() {
@@ -405,6 +421,13 @@ public class GameView extends View {
             startEndless();
             return;
         }
+        if (rMusic.contains(x, y)) {
+            musicOn = !musicOn;
+            prefs.edit().putBoolean("music", musicOn).apply();
+            if (musicOn && inFront) music.start();
+            else music.stop();
+            return;
+        }
         if (rSound.contains(x, y)) {
             sounds.enabled = !sounds.enabled;
             prefs.edit().putBoolean("sound", sounds.enabled).apply();
@@ -582,6 +605,15 @@ public class GameView extends View {
         for (int i = 1; i <= TOTAL; i++) total += starsOf(i);
         String stats = "★ " + total + "/" + (TOTAL * 3) + "   Streak " + dailyStreak() + "   Endless " + prefs.getInt("endless_count", 0);
         text(stats, W / 2f, 96 * u, 13 * u, GOLD, Paint.Align.CENTER, false);
+
+        button(rMusic, "♫", 0xFF24315C, musicOn ? 0xFFFFFFFF : 0xFF55608A);
+        if (!musicOn) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2 * u);
+            p.setColor(0xFF7C89B5);
+            canvas.drawLine(rMusic.left + 10 * u, rMusic.bottom - 10 * u, rMusic.right - 10 * u, rMusic.top + 10 * u, p);
+            p.setStyle(Paint.Style.FILL);
+        }
 
         boolean doneToday = prefs.getInt("daily_" + todayKey(), 0) > 0;
         button(rDaily, doneToday ? "Daily ✓" : "Daily", doneToday ? 0xFF1F5A40 : 0xFF6A2440, 0xFFFFFFFF);

@@ -14,6 +14,18 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        view.resume();
+    }
+
+    @Override
+    protected void onPause() {
+        view.pause();
+        super.onPause();
+    }
+
+    @Override
     public void onBackPressed() {
         if (!view.onBack()) super.onBackPressed();
     }
