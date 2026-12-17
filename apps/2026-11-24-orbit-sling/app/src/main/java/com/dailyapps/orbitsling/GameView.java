@@ -82,8 +82,11 @@ public class GameView extends View {
     private final RectF btnLong = new RectF();
     private float acc;
     private int lastStars;
-    private int boostsLeft;
-    private float boostGlow;
+    private float brakeFuel;
+    private boolean braking;
+    private int brakeTicks;
+    private static final float BRAKE_SECONDS = 0.6f;   // fuel per charge
+    private static final float BRAKE_PER_STEP = 0.985f; // about 1.5 per second
 
     // camera and effects
     private float camZ = 1f;
@@ -127,6 +130,7 @@ public class GameView extends View {
     private final RectF btnPgL = new RectF();
     private final RectF btnPgR = new RectF();
     private final RectF btnSound = new RectF();
+    private final RectF btnMusic = new RectF();
     private volatile boolean stopSearch;
     private volatile int searchId;
     private long searchEnd;
@@ -149,6 +153,7 @@ public class GameView extends View {
         for (int i = 0; i < PAGE; i++) cells[i] = new RectF();
         paint.setTypeface(Typeface.DEFAULT_BOLD);
         synth.muted = !prefs.getBoolean("sound", true);
+        synth.musicOn = prefs.getBoolean("music", true);
         int furthest = 1;
         for (int i = 1; i <= MAXL; i++) if (starsFor(i) > 0) furthest = i;
         page = furthest >= PAGE ? 1 : 0;
@@ -160,6 +165,7 @@ public class GameView extends View {
     }
 
     void pause() {
+        braking = false;
         synth.humVol = 0f;
         synth.stop();
     }
@@ -296,7 +302,7 @@ public class GameView extends View {
         trailN = 0;
         trailStart = 0;
         runN = 0;
-        boostsLeft = lv.boosts;
+        refuel();
         dragging = false;
         camZ = 1f;
         probe.reset(originX, originY, 0f, 0f, 0f);
@@ -430,6 +436,7 @@ public class GameView extends View {
         btnBack.set(dp(8), dp(8), dp(60), dp(60));
         btnRetry.set(w - dp(60), dp(8), w - dp(8), dp(60));
         btnSound.set(w - dp(60), dp(8), w - dp(8), dp(60));
+        btnMusic.set(dp(8), dp(8), dp(60), dp(60));
         float bw = w * 0.62f;
         float bh = dp(54);
         float cx = w / 2f;
@@ -496,6 +503,7 @@ public class GameView extends View {
 
     private void launch(float vx, float vy) {
         launchClock = clock;
+        braking = false;
         probe.reset(originX, originY, vx, vy, clock);
         addTrail();
         recordRun(Float.NaN, Float.NaN);
@@ -562,10 +570,8 @@ public class GameView extends View {
 
     private void fail(int why) {
         endFlight();
-        if (shots == 1) {
-            shots = 0;
-            flightTotal = 0f;
-        }
+        restartIfFirstShot();
+        braking = false;
         state = FAIL;
         failTimer = why == Level.CRASHED ? 1.0f : 0.7f;
         buzz(HapticFeedbackConstants.LONG_PRESS);
@@ -607,20 +613,41 @@ public class GameView extends View {
         synth.play(Synth.NOISE, 900f, 200f, 0.15f, 0.3f);
     }
 
-    private void boost() {
-        if (boostsLeft <= 0 || state != FLY) return;
-        float sp = probe.speed();
-        if (sp < 0.01f) return;
-        float dx = probe.vx / sp, dy = probe.vy / sp;
-        probe.vx += dx * 0.5f;
-        probe.vy += dy * 0.5f;
-        boostsLeft--;
-        boostGlow = 0.6f;
+    private void refuel() {
+        brakeFuel = lv.boosts * BRAKE_SECONDS;
+        braking = false;
+    }
+
+    private void startBrake() {
+        if (brakeFuel <= 0f || state != FLY) return;
+        braking = true;
+        brakeTicks = 0;
         addInt("g_boosts", 1);
-        jet(probe.x, probe.y, dx, dy, 24, 0xFFFF9800);
         buzz(HapticFeedbackConstants.VIRTUAL_KEY);
-        synth.play(Synth.NOISE, 1800f, 400f, 0.35f, 0.4f);
-        synth.play(Synth.TRI, 140f, 420f, 0.3f, 0.25f);
+        synth.play(Synth.NOISE, 2400f, 500f, 0.25f, 0.25f);
+        synth.play(Synth.TRI, 420f, 150f, 0.25f, 0.2f);
+    }
+
+    /** Bleeds off speed for one physics step, so gravity bends the path harder. */
+    private void applyBrake() {
+        if (!braking || brakeFuel <= 0f) return;
+        probe.vx *= BRAKE_PER_STEP;
+        probe.vy *= BRAKE_PER_STEP;
+        brakeFuel = Math.max(0f, brakeFuel - Level.DT);
+        float sp = probe.speed();
+        if (brakeTicks++ % 4 == 0 && sp > 0.01f) {
+            // retro thrusters fire forwards
+            jet(probe.x, probe.y, -probe.vx / sp, -probe.vy / sp, 2, 0xFF80D8FF);
+        }
+    }
+
+    /** A failed or reset first shot restarts the hole, brake fuel included. */
+    private void restartIfFirstShot() {
+        if (shots == 1) {
+            shots = 0;
+            flightTotal = 0f;
+            refuel();
+        }
     }
 
     private void startSearch(int kind) {
@@ -673,10 +700,8 @@ public class GameView extends View {
     private void resetShot() {
         if (state != FLY) return;
         endFlight();
-        if (shots == 1) {
-            shots = 0;
-            flightTotal = 0f;
-        }
+        restartIfFirstShot();
+        braking = false;
         state = AIM;
         clock = launchClock;
         probe.reset(originX, originY, 0f, 0f, clock);
@@ -686,7 +711,6 @@ public class GameView extends View {
         time += dt;
         pruneTrail();
         if (flashT > 0f) flashT -= dt;
-        if (boostGlow > 0f) boostGlow -= dt;
         shakeAmp *= (float) Math.pow(0.02, dt);
         if (shakeAmp < 0.3f) shakeAmp = 0f;
         for (int i = 0; i < MAXPT; i++) {
@@ -717,6 +741,7 @@ public class GameView extends View {
             acc += Math.min(dt, 0.05f);
             while (acc >= Level.DT && state == FLY) {
                 acc -= Level.DT;
+                applyBrake();
                 int st = probe.step(lv);
                 flightTotal += Level.DT;
                 flightNow += Level.DT;
@@ -794,6 +819,7 @@ public class GameView extends View {
         if (btnPgL.contains(x, y)) return 103;
         if (btnPgR.contains(x, y)) return 104;
         if (btnSound.contains(x, y)) return 105;
+        if (btnMusic.contains(x, y)) return 106;
         int c = hitCell(x, y);
         return c >= 0 ? c : -1;
     }
@@ -840,7 +866,7 @@ public class GameView extends View {
                 tx1 = x;
                 ty1 = y;
             } else if (downBtn == 0 && state == FLY) {
-                boost();
+                startBrake();
             }
         } else if (a == MotionEvent.ACTION_MOVE) {
             if (dragging) {
@@ -848,17 +874,22 @@ public class GameView extends View {
                 ty1 = y;
             }
         } else if (a == MotionEvent.ACTION_UP) {
+            braking = false;
             if (downBtn != 0 && hitBtn(x, y) == downBtn) {
                 handleButton(downBtn);
             } else if (dragging && state == AIM) {
                 tx1 = x;
                 ty1 = y;
                 float[] v = pullVelocity();
-                if (v != null) launch(v[0], v[1]);
+                if (v != null) {
+                    shotNote = "";
+                    launch(v[0], v[1]);
+                }
             }
             dragging = false;
             downBtn = 0;
         } else if (a == MotionEvent.ACTION_CANCEL) {
+            braking = false;
             dragging = false;
             downBtn = 0;
         }
@@ -879,6 +910,9 @@ public class GameView extends View {
         } else if (c == 105) {
             synth.muted = !synth.muted;
             prefs.edit().putBoolean("sound", !synth.muted).apply();
+        } else if (c == 106) {
+            synth.musicOn = !synth.musicOn;
+            prefs.edit().putBoolean("music", synth.musicOn).apply();
         } else if (c >= 0 && c < PAGE) {
             int n = page * PAGE + c + 1;
             if (unlocked(n)) {
@@ -997,6 +1031,18 @@ public class GameView extends View {
         text(c, synth.muted ? "✕" : "♪", btnSound.centerX(), btnSound.centerY() + dp(8), dp(22),
                 synth.muted ? 0xFF8088B0 : 0xFFFFFFFF, Paint.Align.CENTER);
 
+        // music toggle
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x22FFFFFF);
+        c.drawRoundRect(btnMusic, dp(12), dp(12), paint);
+        text(c, "♫", btnMusic.centerX(), btnMusic.centerY() + dp(8), dp(22),
+                synth.musicOn ? 0xFFFFFFFF : 0xFF50587A, Paint.Align.CENTER);
+        if (!synth.musicOn) {
+            paint.setStrokeWidth(dp(2));
+            paint.setColor(0xFF8088B0);
+            c.drawLine(btnMusic.left + dp(14), btnMusic.bottom - dp(14), btnMusic.right - dp(14), btnMusic.top + dp(14), paint);
+        }
+
         // daily + records
         int t = today();
         boolean done = prefs.getInt("dlast", 0) == t;
@@ -1054,7 +1100,7 @@ public class GameView extends View {
             case 9: return "wormhole";
             case 13: return "moon";
             case 18: return "spin";
-            case 20: return "boost";
+            case 20: return "brake";
             case 23: return "shield";
             default: return "";
         }
@@ -1080,7 +1126,7 @@ public class GameView extends View {
         y = statLine(c, "Longest single flight", oneDec(prefs.getFloat("g_long", 0f)) + "s", y, lx, rx);
         y = statLine(c, "Orbits found", String.valueOf(prefs.getInt("g_orbits", 0)), y, lx, rx);
         y = statLine(c, "Wormhole jumps", String.valueOf(prefs.getInt("g_warps", 0)), y, lx, rx);
-        y = statLine(c, "Boosts used", String.valueOf(prefs.getInt("g_boosts", 0)), y, lx, rx);
+        y = statLine(c, "Brakes used", String.valueOf(prefs.getInt("g_boosts", 0)), y, lx, rx);
         y = statLine(c, "Lost in space / destroyed", prefs.getInt("g_lost", 0) + " / " + prefs.getInt("g_crash", 0), y, lx, rx);
 
         y = section(c, "Daily challenge", y + dp(8));
@@ -1336,8 +1382,9 @@ public class GameView extends View {
             c.drawCircle(sxp, syp, dp(5), paint);
         } else if (state == FLY) {
             float px = wx(probe.x), py = wy(probe.y);
-            paint.setColor(boostGlow > 0f ? 0x88FF9800 : 0x44FFE082);
-            c.drawCircle(px, py, dp(10) + (boostGlow > 0f ? boostGlow * dp(14) : 0f), paint);
+            boolean slowing = braking && brakeFuel > 0f;
+            paint.setColor(slowing ? 0x8880D8FF : 0x44FFE082);
+            c.drawCircle(px, py, slowing ? dp(16) : dp(10), paint);
             paint.setColor(0xFFFFFFFF);
             c.drawCircle(px, py, dp(5), paint);
         }
@@ -1383,9 +1430,15 @@ public class GameView extends View {
         if (state == SEARCH) {
             long left = Math.max(0L, searchEnd - System.currentTimeMillis());
             text(c, (searchKind == 0 ? "Searching for an orbit... " : "Searching for a long shot... ") + (left / 1000 + 1) + "s", getWidth() / 2f, btnReset.top - dp(14), dp(15), 0xFFFFE082, Paint.Align.CENTER);
-        } else if (state == FLY && boostsLeft > 0) {
-            text(c, "Tap anywhere to boost (" + boostsLeft + " left)", getWidth() / 2f, btnReset.top - dp(14), dp(14), 0xFFFFB74D, Paint.Align.CENTER);
-        } else if ((state == FLY || state == AIM) && shotNote.length() > 0) {
+        } else if (state == FLY) {
+            // the flight note and timer stay visible; the brake prompt sits above them
+            String flying = oneDec(flightNow) + "s";
+            if (shotNote.length() > 0) flying = shotNote + "  ·  " + flying;
+            text(c, flying, getWidth() / 2f, btnReset.top - dp(14), dp(14), 0xFF80DEEA, Paint.Align.CENTER);
+            if (brakeFuel > 0f) {
+                text(c, "Hold anywhere to brake", getWidth() / 2f, btnReset.top - dp(36), dp(13), 0xFF80D8FF, Paint.Align.CENTER);
+            }
+        } else if (state == AIM && shotNote.length() > 0) {
             text(c, shotNote, getWidth() / 2f, btnReset.top - dp(14), dp(14), 0xFF80DEEA, Paint.Align.CENTER);
         }
 
@@ -1511,9 +1564,14 @@ public class GameView extends View {
         text(c, "Shots " + shots + "   ·   Avg " + oneDec(flightTotal / Math.max(1, shots)) + "s   ·   3★ in " + (lv.par + 1), w / 2f, dp(50), dp(12.5f), 0xFFA0A8D0, Paint.Align.CENTER);
         float y3 = dp(68);
         if (lv.boosts > 0) {
-            String b = "";
-            for (int i = 0; i < lv.boosts; i++) b += i < boostsLeft ? "▲" : "△";
-            text(c, "Boost " + b, w / 2f, y3, dp(12), 0xFFFFB74D, Paint.Align.CENTER);
+            float left = brakeFuel / (lv.boosts * BRAKE_SECONDS);
+            float half = dp(24) * lv.boosts;
+            text(c, "Brake", w / 2f - half - dp(8), y3, dp(12), 0xFF80D8FF, Paint.Align.RIGHT);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x33FFFFFF);
+            c.drawRect(w / 2f - half, y3 - dp(9), w / 2f + half, y3 - dp(1), paint);
+            paint.setColor(0xFF80D8FF);
+            c.drawRect(w / 2f - half, y3 - dp(9), w / 2f - half + 2 * half * left, y3 - dp(1), paint);
             y3 += dp(16);
         }
         boolean moving = lv.mN > 0 || lv.hW != 0f || lv.bN > 0;
@@ -1531,7 +1589,7 @@ public class GameView extends View {
             } else if (key == 9) hint = "Fly into a wormhole to pop out of its twin";
             else if (key == 13) hint = "Moons circle while you fly – don't hit one";
             else if (key == 18) hint = "The lawn planet spins, carrying the hoop round";
-            else if (key == 20) hint = "New: tap while flying to boost";
+            else if (key == 20) hint = "New: hold in flight to brake and bend your path";
             else if (key == 23) hint = "Slip through the gap in the spinning shield";
             else if (key < 0 && prefs.getInt("bs_" + k(), 0) == 0) hint = "One new puzzle every day – keep your streak going";
             if (hint != null) text(c, hint, w / 2f, btnReset.top - dp(44), dp(13.5f), col, Paint.Align.CENTER);

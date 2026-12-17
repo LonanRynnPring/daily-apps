@@ -14,6 +14,8 @@ final class Synth implements Runnable {
     private Thread thread;
     private volatile boolean running;
     volatile boolean muted;
+    volatile boolean musicOn = true;
+    private final Music music = new Music(RATE);
 
     volatile float humFreq = 0f;
     volatile float humVol = 0f;
@@ -108,6 +110,7 @@ final class Synth implements Runnable {
     public void run() {
         short[] buf = new short[512];
         float[] mix = new float[512];
+        float[] tune = new float[512];
         while (running) {
             AudioTrack tr = track;
             if (tr == null) break;
@@ -155,9 +158,11 @@ final class Synth implements Runnable {
                     }
                 }
             }
+            music.render(tune, tune.length, musicOn);
             for (int i = 0; i < buf.length; i++) {
                 float x = mix[i];
-                x = x / (1f + Math.abs(x)); // soft clip
+                x = x / (1f + Math.abs(x)); // soft clip the effects only
+                x = Math.max(-1f, Math.min(1f, x + tune[i] * 0.9f));
                 buf[i] = (short) (x * 30000);
             }
             try {
