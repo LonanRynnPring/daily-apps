@@ -337,22 +337,44 @@ body { margin: 0; }
     NEIGH.push(n);
   }
 
-  function makeCages(full, maxSize) {
+  function makeCages(full, maxSize, mixed) {
     const cageOf = new Array(81).fill(-1), cages = [];
     for (const start of shuffle([...Array(81).keys()])) {
       if (cageOf[start] >= 0) continue;
       const id = cages.length, cells = [start], digits = new Set([full[start]]);
       cageOf[start] = id;
       let size = 2 + Math.floor(Math.random() * (maxSize - 1));
+      if (mixed && Math.random() < 0.45) size = 2; // pairs are the only cages that can subtract or divide
       if (Math.random() < 0.06) size = 1;
       while (cells.length < size) {
         const opts = [];
         cells.forEach((c) => NEIGH[c].forEach((n) => { if (cageOf[n] < 0 && !digits.has(full[n]) && !opts.includes(n)) opts.push(n); }));
         if (!opts.length) break;
-        const n = opts[Math.floor(Math.random() * opts.length)];
+        let pool = opts;
+        if (mixed && size === 2) {
+          const dv = opts.filter((n) => full[n] % full[start] === 0 || full[start] % full[n] === 0);
+          if (dv.length && Math.random() < 0.7) pool = dv;
+        }
+        const n = pool[Math.floor(Math.random() * pool.length)];
         cageOf[n] = id; cells.push(n); digits.add(full[n]);
       }
       cages.push(cells);
+    }
+    if (mixed) {
+      // fold lone cells into a neighbouring cage of 3+ cells where the digits allow it
+      for (let k = 0; k < cages.length; k++) {
+        if (cages[k].length !== 1) continue;
+        const i = cages[k][0];
+        const opts = NEIGH[i].map((n) => cageOf[n]).filter((o) => o !== k && cages[o].length >= 3 && cages[o].length < 5 && !cages[o].some((c) => full[c] === full[i]));
+        if (!opts.length) continue;
+        const o = opts[Math.floor(Math.random() * opts.length)];
+        cages[o].push(i); cageOf[i] = o; cages[k] = [];
+      }
+      // drop emptied cages and renumber
+      const map = {}, kept = [];
+      cages.forEach((c, k) => { if (c.length) { map[k] = kept.length; kept.push(c); } });
+      for (let i = 0; i < 81; i++) cageOf[i] = map[cageOf[i]];
+      return { cageOf, cages: kept };
     }
     return { cageOf, cages };
   }
@@ -425,8 +447,8 @@ body { margin: 0; }
     if (vals.length === 1) return "+";
     if (vals.length === 2) {
       const hi = Math.max(vals[0], vals[1]), lo = Math.min(vals[0], vals[1]);
+      if (hi % lo === 0 && Math.random() < 0.6) return "/";
       const o = ["+", "*", "-", "-"];
-      if (hi % lo === 0) o.push("/", "/");
       return o[Math.floor(Math.random() * o.length)];
     }
     return Math.random() < 0.4 ? "*" : "+";
@@ -435,7 +457,7 @@ body { margin: 0; }
   function generateKiller(difficulty, mixed) {
     const full = new Array(81).fill(0);
     solve(new Array(81).fill(0), 1, true, full);
-    const { cageOf, cages } = makeCages(full, KILLER_MAX[difficulty] || 4);
+    const { cageOf, cages } = makeCages(full, KILLER_MAX[difficulty] || 4, mixed);
     const ops = cages.map((cells) => mixed ? pickOp(cells.map((i) => full[i])) : "+");
     const sums = cages.map((cells, k) => cageValue(ops[k], cells.map((i) => full[i])));
     const given = new Array(81).fill(0);
