@@ -138,6 +138,16 @@ button { font-family: var(--font-ui); color: var(--ink); }
 .banner.win { background: color-mix(in srgb, var(--good) 18%, var(--paper)); border: 1px solid var(--good); }
 .banner strong { font-family: var(--font-num); font-weight: 500; font-size: 1.05rem; }
 .overlay { grid-column: 1 / -1; }
+.cage { position: absolute; inset: 3px; pointer-events: none; border: 0 dashed var(--ink-soft); }
+.cage.t { border-top-width: 1.5px; } .cage.r { border-right-width: 1.5px; } .cage.b { border-bottom-width: 1.5px; } .cage.l { border-left-width: 1.5px; }
+.cage .sum { position: absolute; top: 0; left: 2px; font: 600 clamp(0.5rem, 1.9vw, 0.68rem)/1 var(--font-ui); color: var(--ink); background: var(--paper); padding: 0 1px; border-radius: 2px; }
+.cell.zone .cage .sum, .cell.same .cage .sum, .cell.sel .cage .sum { background: transparent; }
+.cell.cagebad .cage .sum { color: var(--bad); }
+.board.killer .notes { inset: 11px 2px 2px 2px; }
+.modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.modes button { border: 1px solid var(--btn-border); background: var(--btn); border-radius: 9px; min-height: 40px; font-size: 0.85rem; font-weight: 500; cursor: pointer; }
+.modes button[aria-pressed="true"] { background: var(--me); border-color: var(--me); color: #fff; }
+
 
 body { margin: 0; }
 [hidden] { display: none !important; }
@@ -173,7 +183,7 @@ body { margin: 0; }
   <div class="main">
     <div class="boardcol">
       <div class="status">
-        <span><span class="diff" id="diff">Loading</span> · <span id="filled">0</span>/81</span>
+        <span><span class="diff" id="diff">Loading</span><span id="filledWrap"> · <span id="filled">0</span>/81</span></span>
         <span>Time <b id="timer">0:00</b></span>
       </div>
       <div class="board" id="board" role="grid" aria-label="Sudoku board"></div>
@@ -189,6 +199,7 @@ body { margin: 0; }
         <button class="tool" id="hint" title="Fill the selected cell">Hint</button>
       </div>
       <label class="toggle"><input type="checkbox" id="showMistakes"> Show wrong numbers in red</label>
+      <label class="toggle" title="Switches off everything a printed puzzle can't do: highlights, clash marks, red numbers, counts, auto-cleared notes, hints and undo"><input type="checkbox" id="paper"> Paper mode: no helpers a paper puzzle wouldn't have</label>
 
       <section class="panel invite" id="invitePanel">
         <h2>Play with someone</h2>
@@ -207,11 +218,14 @@ body { margin: 0; }
 
       <section class="panel">
         <h2>New puzzle</h2>
+        <div class="modes" id="modes">
+          <button data-m="classic" aria-pressed="true">Classic</button><button data-m="killer" aria-pressed="false">Killer</button>
+        </div>
         <div class="newrow" id="newrow">
           <button data-d="easy">Easy</button><button data-d="medium">Medium</button><button data-d="hard">Hard</button><button data-d="expert">Expert</button>
         </div>
         <div class="confirm" id="confirm" hidden></div>
-        <p class="muted">Starts a fresh puzzle for everyone in this room. Older puzzles stay in the list below.</p>
+        <p class="muted" id="modeNote">Starts a fresh puzzle for everyone in this room. Older puzzles stay in the list below.</p>
       </section>
 
       <section class="panel">
@@ -313,6 +327,123 @@ body { margin: 0; }
     return { givens: best.puzzle.join(""), solution: best.solution.join("") };
   }
 
+  // ---- killer sudoku: cages of 1-5 cells with no repeated digit, each labelled with its sum
+  const KILLER_MAX = { easy: 3, medium: 4, hard: 5, expert: 5 };
+  const KILLER_START = { easy: 9, medium: 4, hard: 0, expert: 0 };
+  const NEIGH = [];
+  for (let i = 0; i < 81; i++) {
+    const r = Math.floor(i / 9), c = i % 9, n = [];
+    if (r > 0) n.push(i - 9); if (r < 8) n.push(i + 9); if (c > 0) n.push(i - 1); if (c < 8) n.push(i + 1);
+    NEIGH.push(n);
+  }
+
+  function makeCages(full, maxSize) {
+    const cageOf = new Array(81).fill(-1), cages = [];
+    for (const start of shuffle([...Array(81).keys()])) {
+      if (cageOf[start] >= 0) continue;
+      const id = cages.length, cells = [start], digits = new Set([full[start]]);
+      cageOf[start] = id;
+      let size = 2 + Math.floor(Math.random() * (maxSize - 1));
+      if (Math.random() < 0.06) size = 1;
+      while (cells.length < size) {
+        const opts = [];
+        cells.forEach((c) => NEIGH[c].forEach((n) => { if (cageOf[n] < 0 && !digits.has(full[n]) && !opts.includes(n)) opts.push(n); }));
+        if (!opts.length) break;
+        const n = opts[Math.floor(Math.random() * opts.length)];
+        cageOf[n] = id; cells.push(n); digits.add(full[n]);
+      }
+      cages.push(cells);
+    }
+    return { cageOf, cages };
+  }
+
+  // counts solutions (up to limit) honouring cage sums; returns -1 if it gave up after nodeMax steps
+  function solveKiller(cageOf, cages, sums, grid, limit, nodeMax) {
+    const g = grid.slice(), rows = new Array(9).fill(0), cols = new Array(9).fill(0), boxes = new Array(9).fill(0);
+    const cs = new Array(cages.length).fill(0), cu = new Array(cages.length).fill(0), cn = new Array(cages.length).fill(0);
+    const okCage = (k, v) => {
+      if (cu[k] & (1 << v)) return false;
+      const rem = sums[k] - cs[k] - v, r = cages[k].length - cn[k] - 1;
+      if (r === 0) return rem === 0;
+      return rem >= r * (r + 1) / 2 && rem <= r * (19 - r) / 2;
+    };
+    const put = (i, v, on) => {
+      const r = Math.floor(i / 9), c = i % 9, b = BOX(r, c), k = cageOf[i], bit = 1 << v;
+      if (on) { rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit; cu[k] |= bit; cs[k] += v; cn[k]++; g[i] = v; }
+      else { rows[r] &= ~bit; cols[c] &= ~bit; boxes[b] &= ~bit; cu[k] &= ~bit; cs[k] -= v; cn[k]--; g[i] = 0; }
+    };
+    for (let i = 0; i < 81; i++) if (grid[i]) { g[i] = 0; put(i, grid[i], true); }
+    let count = 0, nodes = 0, aborted = false;
+    const cand = (i) => {
+      const r = Math.floor(i / 9), c = i % 9, k = cageOf[i];
+      let m = ~(rows[r] | cols[c] | boxes[BOX(r, c)]) & 0x3fe & ~cu[k], out = 0;
+      for (let v = 1; v <= 9; v++) if ((m & (1 << v)) && okCage(k, v)) out |= 1 << v;
+      return out;
+    };
+    (function rec() {
+      if (count >= limit || aborted) return;
+      if (++nodes > nodeMax) { aborted = true; return; }
+      let best = -1, bestMask = 0, bestN = 10;
+      for (let i = 0; i < 81; i++) {
+        if (g[i]) continue;
+        const m = cand(i), n = popcount(m);
+        if (n < bestN) { best = i; bestMask = m; bestN = n; if (n <= 1) break; }
+      }
+      if (best < 0) { count++; return; }
+      if (bestN === 0) return;
+      for (let v = 1; v <= 9; v++) {
+        if (!(bestMask & (1 << v))) continue;
+        put(best, v, true);
+        rec();
+        put(best, v, false);
+        if (count >= limit || aborted) return;
+      }
+    })();
+    return aborted ? -1 : count;
+  }
+
+  function generateKiller(difficulty) {
+    const full = new Array(81).fill(0);
+    solve(new Array(81).fill(0), 1, true, full);
+    const { cageOf, cages } = makeCages(full, KILLER_MAX[difficulty] || 4);
+    const sums = cages.map((cells) => cells.reduce((a, i) => a + full[i], 0));
+    const given = new Array(81).fill(0);
+    const pool = shuffle([...Array(81).keys()]);
+    const reveal = (n) => { while (n > 0 && pool.length) { const i = pool.pop(); given[i] = full[i]; n--; } };
+    reveal(KILLER_START[difficulty] || 0);
+    for (let round = 0; round < 40; round++) {
+      if (solveKiller(cageOf, cages, sums, given, 2, 150000) === 1) break;
+      reveal(round < 16 ? 2 : 6);
+    }
+    // trim clues that turn out to be unnecessary (keep a few for easy/medium)
+    const keep = difficulty === "easy" ? 8 : difficulty === "medium" ? 3 : 0;
+    let have = given.filter((v) => v).length;
+    for (const i of shuffle([...Array(81).keys()])) {
+      if (!given[i] || have <= keep) continue;
+      const v = given[i]; given[i] = 0;
+      if (solveKiller(cageOf, cages, sums, given, 2, 60000) === 1) have--; else given[i] = v;
+    }
+    return {
+      givens: given.join(""), solution: full.join(""),
+      cages: cages.map((cells, k) => sums[k] + ":" + cells.join(",")).join(";"),
+    };
+  }
+
+  const cageCache = { key: null, val: null };
+  function cageInfo(g) {
+    if (!g || !g.cages) return null;
+    if (cageCache.key === g.cages) return cageCache.val;
+    const cageOf = new Array(81).fill(-1), list = [];
+    g.cages.split(";").forEach((part, k) => {
+      const [sum, cs] = part.split(":");
+      const cells = cs.split(",").map(Number);
+      cells.forEach((i) => { cageOf[i] = k; });
+      list.push({ sum: +sum, cells, first: Math.min.apply(null, cells) });
+    });
+    cageCache.key = g.cages; cageCache.val = { cageOf, list };
+    return cageCache.val;
+  }
+
   // ------------------------------------------------------------------ state
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -323,7 +454,7 @@ body { margin: 0; }
   const state = {
     fb: null, base: null, myId: null, local: false, connected: false,
     gameId: null, game: null, games: [], peers: [], players: {},
-    sel: -1, pencil: false, showMistakes: store.get("st-mistakes") === "1", undo: [],
+    sel: -1, pencil: false, showMistakes: store.get("st-mistakes") === "1", paper: store.get("st-paper") === "1", newMode: store.get("st-mode") === "killer" ? "killer" : "classic", undo: [],
     loaded: false,
   };
   state.myId = store.get("st-client");
@@ -407,6 +538,22 @@ body { margin: 0; }
     const g = state.game;
     const vals = boardValues();
     const selV = state.sel >= 0 ? vals[state.sel] : 0;
+    const paper = state.paper;
+    const ci = cageInfo(g);
+    const badCage = new Set();
+    if (ci && !paper) {
+      ci.list.forEach((cg) => {
+        const seen = {}; let sum = 0, full = true;
+        cg.cells.forEach((i) => {
+          const v = vals[i];
+          if (!v) { full = false; return; }
+          sum += v;
+          if (seen[v] !== undefined) { badCage.add(i); badCage.add(seen[v]); } else seen[v] = i;
+        });
+        if (full && sum !== cg.sum) cg.cells.forEach((i) => badCage.add(i));
+      });
+    }
+    boardEl.classList.toggle("killer", !!ci);
     const counts = new Array(10).fill(0);
     vals.forEach((v) => counts[v]++);
     const peerAt = {};
@@ -421,11 +568,20 @@ body { margin: 0; }
       el.className = `cell r${r} c${col}`;
       el.textContent = "";
       if (!c) continue;
+      if (ci) {
+        const k = ci.cageOf[i], cg = ci.list[k];
+        const d = document.createElement("div");
+        d.className = "cage" + (r === 0 || ci.cageOf[i - 9] !== k ? " t" : "") + (col === 8 || ci.cageOf[i + 1] !== k ? " r" : "") +
+          (r === 8 || ci.cageOf[i + 9] !== k ? " b" : "") + (col === 0 || ci.cageOf[i - 1] !== k ? " l" : "");
+        if (cg.first === i) { const sm = document.createElement("span"); sm.className = "sum"; sm.textContent = cg.sum; d.appendChild(sm); }
+        el.appendChild(d);
+        if (badCage.has(i)) el.classList.add("cagebad");
+      }
       if (state.sel >= 0) {
         const sr = Math.floor(state.sel / 9), sc = state.sel % 9;
         if (i === state.sel) el.classList.add("sel");
-        else if (selV && c.v === selV) el.classList.add("same");
-        else if (r === sr || col === sc || BOX(r, col) === BOX(sr, sc)) el.classList.add("zone");
+        else if (!paper && selV && c.v === selV) el.classList.add("same");
+        else if (!paper && (r === sr || col === sc || BOX(r, col) === BOX(sr, sc))) el.classList.add("zone");
       }
       if (c.given) el.classList.add("given");
       if (c.v) {
@@ -434,15 +590,15 @@ body { margin: 0; }
         s.textContent = c.v;
         if (!c.given) s.style.color = colorVar(c.by);
         el.appendChild(s);
-        if (PEERS[i].some((j) => vals[j] === c.v)) el.classList.add("conflict");
-        if (!c.given && state.showMistakes && +g.solution[i] !== c.v) el.classList.add("wrong");
+        if (!paper && (PEERS[i].some((j) => vals[j] === c.v) || badCage.has(i))) el.classList.add("conflict");
+        if (!paper && !c.given && state.showMistakes && +g.solution[i] !== c.v) el.classList.add("wrong");
         el.setAttribute("aria-label", `Row ${r + 1} column ${col + 1}: ${c.v}${c.given ? " (given)" : ""}`);
       } else if (c.n) {
         const box = document.createElement("div");
         box.className = "notes";
         for (let v = 1; v <= 9; v++) {
           const sp = document.createElement("span");
-          if (c.n.includes(String(v))) { sp.textContent = v; if (v === selV) sp.className = "hl"; }
+          if (c.n.includes(String(v))) { sp.textContent = v; if (!paper && v === selV) sp.className = "hl"; }
           box.appendChild(sp);
         }
         el.appendChild(box);
@@ -463,13 +619,22 @@ body { margin: 0; }
     keys.forEach((k, idx) => {
       const v = idx + 1;
       const left = Math.max(0, 9 - counts[v]);
-      k.lastChild.textContent = g ? (left ? left + " left" : "done") : "";
-      k.classList.toggle("done", !!g && left === 0);
+      k.lastChild.textContent = g && !paper ? (left ? left + " left" : "done") : "";
+      k.classList.toggle("done", !!g && !paper && left === 0);
     });
     $("filled").textContent = 81 - counts[0];
-    $("diff").textContent = g ? (LABEL[g.difficulty] || "Puzzle") : (state.loaded ? "No puzzle yet" : "Loading");
+    $("diff").textContent = g ? (g.cages ? "Killer " : "") + (LABEL[g.difficulty] || "Puzzle") : (state.loaded ? "No puzzle yet" : "Loading");
+    $("filledWrap").hidden = paper;
+    $("undo").hidden = paper;
+    $("hint").hidden = paper;
+    $("showMistakes").disabled = paper;
+    $("paper").checked = paper;
+    document.querySelectorAll("#modes button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.m === state.newMode ? "true" : "false"));
+    $("modeNote").textContent = state.newMode === "killer"
+      ? "Killer: no clues, or only a few. Dashed cages show the sum their numbers must add to, and a cage never repeats a digit. Starts a fresh puzzle for everyone in this room."
+      : "Starts a fresh puzzle for everyone in this room. Older puzzles stay in the list below.";
     $("pencil").setAttribute("aria-pressed", state.pencil ? "true" : "false");
-    $("undo").disabled = !state.undo.length;
+    $("undo").disabled = !state.undo.length || paper;
     $("showMistakes").checked = state.showMistakes;
     renderPlayers();
     renderFeed();
@@ -560,7 +725,7 @@ body { margin: 0; }
       if (g.id === state.gameId) b.className = "cur";
       const filled = (() => { let n = 0; for (let i = 0; i < 81; i++) if (+g.givens[i] || ((g.cells || {})["c" + i] || {}).v) n++; return n; })();
       const d = document.createElement("span");
-      d.textContent = `${LABEL[g.difficulty] || "Puzzle"} · ${new Date(g.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+      d.textContent = `${g.cages ? "Killer " : ""}${LABEL[g.difficulty] || "Puzzle"} · ${new Date(g.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
       const st = document.createElement("span");
       st.className = "st" + (g.solvedAt ? " ok" : "");
       st.textContent = g.solvedAt ? `Solved in ${fmtTime(g.solvedAt - g.createdAt)}` : `${filled}/81` + (g.id === state.gameId ? " · playing" : "");
@@ -656,7 +821,7 @@ body { margin: 0; }
     const nv = c.v === v ? 0 : v;
     state.undo.push({ i, v: c.v, n: c.n, by: c.by || null, at: c.at || 0, mine: { v: nv } });
     const patch = { ["c" + i]: { v: nv, by: state.myId, at: Date.now(), hint: false } };
-    if (nv) {
+    if (nv && !state.paper) {
       // clear this number from pencil marks in the same row, column and box
       PEERS[i].forEach((j) => {
         const pc = cellAt(j);
@@ -676,6 +841,7 @@ body { margin: 0; }
   }
 
   function undo() {
+    if (state.paper) return;
     const u = state.undo.pop();
     if (!u || !state.game) { render(); return; }
     const c = cellAt(u.i);
@@ -689,7 +855,7 @@ body { margin: 0; }
 
   function hint() {
     const g = state.game;
-    if (!g || g.solvedAt) return;
+    if (!g || g.solvedAt || state.paper) return;
     let i = state.sel;
     const ok = (j) => { const c = cellAt(j); return !c.given && c.v !== +g.solution[j]; };
     if (i < 0 || !ok(i)) {
@@ -727,6 +893,17 @@ body { margin: 0; }
     render();
   });
 
+  $("paper").addEventListener("change", (e) => {
+    state.paper = e.target.checked;
+    store.set("st-paper", state.paper ? "1" : "0");
+    render();
+  });
+  document.querySelectorAll("#modes button").forEach((b) => b.addEventListener("click", () => {
+    state.newMode = b.dataset.m;
+    store.set("st-mode", state.newMode);
+    render();
+  }));
+
   document.addEventListener("keydown", (e) => {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     const k = e.key;
@@ -753,23 +930,25 @@ body { margin: 0; }
     pendingDiff = b.dataset.d;
     const g = state.game;
     const inProgress = g && !g.solvedAt && Object.keys(g.cells || {}).some((k) => (g.cells[k] || {}).v);
-    if (!inProgress) { startNew(pendingDiff); return; }
+    if (!inProgress) { startNew(pendingDiff, state.newMode); return; }
     const box = $("confirm");
     box.hidden = false;
     box.textContent = "";
     const t = document.createElement("span");
-    t.textContent = `Start a new ${LABEL[pendingDiff]} puzzle? The current one stays in the list.`;
+    t.textContent = `Start a new ${state.newMode === "killer" ? "Killer " : ""}${LABEL[pendingDiff]} puzzle? The current one stays in the list.`;
     const yes = document.createElement("button"); yes.className = "yes"; yes.textContent = "Start it";
     const no = document.createElement("button"); no.className = "no"; no.textContent = "Keep playing";
-    yes.addEventListener("click", () => { box.hidden = true; startNew(pendingDiff); });
+    yes.addEventListener("click", () => { box.hidden = true; startNew(pendingDiff, state.newMode); });
     no.addEventListener("click", () => { box.hidden = true; });
     box.append(t, yes, no);
   }));
 
-  async function startNew(difficulty) {
-    const gen = generate(difficulty);
+  async function startNew(difficulty, mode) {
+    const killer = mode === "killer";
+    const gen = killer ? generateKiller(difficulty) : generate(difficulty);
     const id = "g" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
     const game = { difficulty, givens: gen.givens, solution: gen.solution, createdAt: Date.now(), createdBy: state.myId, cells: {}, hints: 0 };
+    if (killer) game.cages = gen.cages;
     state.undo = [];
     state.sel = -1;
     if (state.base) {
