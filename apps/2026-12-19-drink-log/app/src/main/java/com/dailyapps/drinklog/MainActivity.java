@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
             "Prosecco", "Spirit shot", "Bottle of beer", "Gin & tonic"};
     private static final float[] P_ML = {568, 568, 125, 250, 125, 25, 330, 50};
     private static final float[] P_ABV = {4.5f, 4.5f, 12.5f, 12.5f, 11f, 40f, 5f, 40f};
-    private static final int XMAS_START = 20261220, XMAS_END = 20270102;
+    private static final int XMAS_START = 20261215, XMAS_END = 20270102;
 
     private static final int BG = 0xFF10151C, CARD = 0xFF1B2330, CARD2 = 0xFF263245;
     private static final int ACCENT = 0xFFFFB300, TEXT = 0xFFE8EDF3, DIM = 0xFF8A97A8;
