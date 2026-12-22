@@ -131,7 +131,7 @@
   function newGame(names, decks, first) {
     const s = { v: 1, turn: first, first, n: 0, win: -1, uid: 1, log: [], p: [] };
     for (let i = 0; i < 2; i++) {
-      s.p.push({ name: names[i], fac: decks[i], hp: 30, mana: 0, max: 0, hand: [], deck: shuffle(deckList(decks[i])), board: [], fat: 0 });
+      s.p.push({ name: names[i], fac: decks[i], hp: 20, mana: 0, max: 0, hand: [], deck: shuffle(deckList(decks[i])), board: [], fat: 0 });
     }
     for (let i = 0; i < 2; i++) {
       const n = i === first ? 3 : 4;
@@ -195,7 +195,7 @@
   }
   function healHero(s, side, n) {
     const P = s.p[side];
-    P.hp = Math.min(30, P.hp + n);
+    P.hp = Math.min(20, P.hp + n);
   }
   function resolve(s) {
     for (let guard = 0; guard < 20; guard++) {

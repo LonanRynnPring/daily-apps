@@ -126,7 +126,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 
 <div class="overlay" id="ovHelp"><div class="box">
   <h2 style="margin-top:0">How to play</h2>
-  <p><b>Goal:</b> reduce the enemy hero from 30 health to 0.</p>
+  <p><b>Goal:</b> reduce the enemy hero from 20 health to 0.</p>
   <p><b>Mana:</b> you get 1 more mana each turn (max 10). Cards cost mana. The player going second starts with an extra Lucky Coin.</p>
   <p><b>Creatures</b> stay on your board (max 6). They can attack the turn after they arrive. Tap your glowing green creature, then tap what it should attack. Both sides deal damage to each other.</p>
   <p><b>Guard 🛡</b> creatures must be attacked first. <b>Haste ⚡</b> creatures attack the turn they arrive. <b>Drain 🩸</b> heals your hero by the damage dealt.</p>
@@ -344,6 +344,11 @@ document.addEventListener("click", (e) => {
   }
   if (G.sel && G.sel.t === "atk") {
     const tl = EF.attackTargets(s, me);
+    if (ref.uid === G.sel.uid && ref.side === me) {
+      // tapping the selected creature again: attack automatically when there is only one possible target
+      if (tl.length === 1) return void perform({ type: "attack", uid: G.sel.uid, target: tl[0] }, me);
+      toast("Tap the creature or hero to attack"); return;
+    }
     if (tl.some((t) => EF.same(t, ref))) return void perform({ type: "attack", uid: G.sel.uid, target: ref }, me);
     if (ref.uid != null && ref.side === me) { /* fall through to reselect */ } else { if (ref.side !== me) toast(EF.attackTargets(s, me).some((t) => t.uid != null && CARDS[EF.find(s, t.side, t.uid).id].g) ? "A Guard must be attacked first" : "Can't attack that"); G.sel = null; render(); return; }
   }
@@ -456,7 +461,7 @@ function floats(s, me) {
   G.prev = { snap, turn: s.turn };
 }
 $("mSound").textContent = "Sound: " + (G.sound ? "on" : "off");
-window.__ef = G;
+G.render = render; window.__ef = G;
 })();
 </script>
 </body>

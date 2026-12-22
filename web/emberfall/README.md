@@ -1,6 +1,6 @@
 # Emberfall
 
-A two-player card duel for the browser. Pick one of four 30-card decks (Ember, Grove, Tide, Umbra), play creatures and spells, and reduce the enemy hero from 30 health to 0.
+A two-player card duel for the browser. Pick one of four 30-card decks (Ember, Grove, Tide, Umbra), play creatures and spells, and reduce the enemy hero from 20 health to 0.
 
 - Play: https://lonanrynnpring.github.io/daily-apps/web/emberfall/
 - Online play: press "Play online", send the link (it ends in `#r-...`) to your brother, and you both pick a deck.
