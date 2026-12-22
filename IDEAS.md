@@ -6,6 +6,7 @@ Web apps live in web/<folder>/ (not apps/). One line each: `- web <folder>: <nam
 - web sudoku-together: Sudoku Together
 - web stonewake: Stonewake
 - web settle: Settle
+- web emberfall: Emberfall
 
 ## Android apps (daily log)
 
