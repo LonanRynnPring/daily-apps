@@ -67,6 +67,18 @@
   C("n2", "Field Medic", 3, "c", 2, 4, "", "heal:3", "", "⛑️", "neutral");
   C("n3", "Mercenary", 4, "c", 4, 4, "", "", "", "🗡️", "neutral");
   C("n4", "Healing Salve", 1, "s", 0, 0, "", "heal:3", "", "🧴", "neutral");
+  // More cards (only in custom decks)
+  C("e15", "Kindle", 1, "s", 0, 0, "", "dmgT:1;draw:1", "", "🕯️", "ember");
+  C("e16", "Cinder Knight", 4, "c", 5, 3, "haste", "", "", "🏇", "ember");
+  C("g13", "Heartwood Sage", 5, "c", 4, 5, "", "heal:4;draw:1", "", "🧙‍♀️", "grove");
+  C("g14", "Overgrowth", 4, "s", 0, 0, "", "buffAll:2,2", "", "🌲", "grove");
+  C("t13", "Abyssal Angler", 4, "c", 4, 4, "", "draw:1", "", "🐡", "tide");
+  C("t14", "Ice Spear", 3, "s", 0, 0, "", "dmgT:4", "", "🧊", "tide");
+  C("u14", "Blood Ritual", 4, "s", 0, 0, "", "drainT:5", "", "🩸", "umbra");
+  C("u15", "Crypt Lord", 7, "c", 6, 6, "drain", "", "", "👑", "umbra");
+  C("n5", "Battle Drummer", 3, "c", 2, 3, "", "buffAll:1,0", "", "🥁", "neutral");
+  C("n6", "Stonehide Giant", 6, "c", 6, 6, "", "", "", "🗿", "neutral");
+  C("n7", "Arcane Bolt", 2, "s", 0, 0, "", "dmgT:2", "", "✨", "neutral");
   C("coin", "Lucky Coin", 0, "s", 0, 0, "", "ramp:1", "", "🪙", "neutral");
 
   const FACTIONS = {
@@ -76,7 +88,21 @@
     umbra: { name: "Umbra", icon: "🌑", color: "#9a6fd8", blurb: "Life drain and removal. Win the long game by stealing health.", ids: ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10", "u11", "u12"] },
   };
   const NEUTRALS = ["n1", "n2", "n3", "n4"];
+  const TOKENS = { e11: 1, u13: 1, coin: 1 };
+  function collection() { return Object.keys(CARDS).filter((id) => !TOKENS[id]).sort((a, b) => CARDS[a].cost - CARDS[b].cost || CARDS[a].name.localeCompare(CARDS[b].name)); }
+  // custom decks are encoded as "x:id.id.id..." (30 ids, at most 2 of each)
+  function validCustom(str) {
+    if (typeof str !== "string" || str.indexOf("x:") !== 0) return null;
+    const ids = str.slice(2).split(".");
+    if (ids.length !== 30) return null;
+    const cnt = {};
+    for (const id of ids) { if (!CARDS[id] || TOKENS[id]) return null; cnt[id] = (cnt[id] || 0) + 1; if (cnt[id] > 2) return null; }
+    return ids;
+  }
   function deckList(f) {
+    const cu = validCustom(f);
+    if (cu) return cu.slice();
+    if (!FACTIONS[f]) f = "ember";
     const list = [];
     FACTIONS[f].ids.forEach((id) => { list.push(id); if (id !== "e12") list.push(id); });
     for (let i = 0; list.length < 30; i++) list.push(NEUTRALS[i % NEUTRALS.length]);
@@ -129,9 +155,9 @@
   }
   function log(s, t) { s.log.push(t); while (s.log.length > 40) s.log.shift(); }
   function newGame(names, decks, first) {
-    const s = { v: 1, turn: first, first, n: 0, win: -1, uid: 1, log: [], p: [] };
+    const s = { v: 1, turn: first, first, n: 0, win: -1, uid: 1, log: [], p: [], last: { t: "none", side: first } };
     for (let i = 0; i < 2; i++) {
-      s.p.push({ name: names[i], fac: decks[i], hp: 20, mana: 0, max: 0, hand: [], deck: shuffle(deckList(decks[i])), board: [], fat: 0 });
+      s.p.push({ name: names[i], fac: String(decks[i]).indexOf("x:") === 0 ? "custom" : decks[i], hp: 20, mana: 0, max: 0, hand: [], deck: shuffle(deckList(decks[i])), board: [], fat: 0 });
     }
     for (let i = 0; i < 2; i++) {
       const n = i === first ? 3 : 4;
@@ -290,6 +316,7 @@
       if (c.type === "c" && P.board.length >= 6) return "Your board is full.";
       P.hand.splice(a.i, 1);
       P.mana -= c.cost;
+      s.last = { t: "play", side: p, id: id, uid: a.target && a.target.uid != null ? a.target.uid : -1, tside: a.target ? a.target.side : -1 };
       if (c.type === "c") {
         summon(s, p, id, c.h);
         log(s, P.name + " plays " + c.name + ".");
@@ -309,6 +336,7 @@
       const ok = attackTargets(s, p);
       if (!a.target || !ok.some((t) => same(t, a.target))) return "Invalid target (a Guard must be attacked first).";
       m.ready = false;
+      s.last = { t: "atk", side: p, id: m.id, uid: m.uid, tuid: a.target.uid == null ? -1 : a.target.uid, tside: a.target.side };
       const c = CARDS[m.id];
       let dealt = 0;
       if (a.target.uid == null) {
@@ -388,5 +416,5 @@
     return { type: "end" };
   }
 
-  root.EF = { CARDS, FACTIONS, deckList, cardText, fxText, needTarget, newGame, apply, validTargets, attackTargets, botChoose, find, same };
+  root.EF = { collection, validCustom, TOKENS, CARDS, FACTIONS, deckList, cardText, fxText, needTarget, newGame, apply, validTargets, attackTargets, botChoose, find, same };
 })(typeof window !== "undefined" ? window : globalThis);

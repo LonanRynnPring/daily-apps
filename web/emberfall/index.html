@@ -78,6 +78,23 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 .big{font-size:44px;text-align:center;margin:0;color:var(--gold)}
 .turnb{font-weight:800;letter-spacing:1px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.flash{animation:flash .8s}
+@keyframes flash{0%{filter:brightness(2.2);box-shadow:0 0 22px #fff}100%{filter:none}}
+#bubble{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:#fff;color:#222;padding:8px 14px;border-radius:16px;font-weight:700;z-index:60;opacity:0;transition:opacity .25s;pointer-events:none}
+#bubble.on{opacity:1}
+.emotes{display:flex;flex-wrap:wrap;gap:8px}
+#ovBuild{align-items:stretch;padding:0}
+#ovBuild .bwrap{background:var(--bg);width:100%;display:flex;flex-direction:column}
+.bhead{padding:10px;background:var(--panel);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{padding:5px 11px;border-radius:99px;border:1px solid #4a3b72;background:var(--panel2);color:var(--txt);font-size:13px}
+.chip.on{background:var(--gold);color:#2a1c05}
+.bgrid{flex:1;overflow:auto;padding:12px 8px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-content:flex-start}
+.bc{position:relative;width:100px}
+.bc .cd{width:100px;height:140px;margin:0}
+.bc .ctl{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.bc .ctl button{width:34px;height:30px;border-radius:8px;border:1px solid #4a3b72;background:var(--panel2);color:var(--txt);font-weight:800}
+.bc .ctl span{font-weight:800}
+.bc.has .cd{border-color:var(--gold)}
 @media (max-width:600px){.cd{width:84px;height:122px}.insp{display:none}.mn{width:56px;height:84px}.mn .art{font-size:24px}.hero .hp{font-size:17px}}
 @media (max-height:640px){.board{min-height:92px}#hand{min-height:132px}.oppHand{min-height:30px}.back{height:28px}}
 </style>
@@ -109,6 +126,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
   </div>
   <div class="box"><div class="decks" id="deckGrid"></div>
     <p id="deckInfo" style="color:var(--dim);font-size:13px"></p>
+    <div class="row" style="margin-bottom:8px"><button class="btn" id="bBuild">🃏 Build / edit custom deck</button></div>
     <div class="row"><button class="btn pri" id="bReady" disabled>Lock in deck</button><button class="btn" id="bBack">Back</button></div>
     <p id="waitMsg" style="color:var(--gold)"></p>
   </div>
@@ -136,6 +154,14 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
   <button class="btn pri" onclick="document.getElementById('ovHelp').style.display='none'">Got it</button>
 </div></div>
 
+<div class="overlay" id="ovBuild"><div class="bwrap">
+  <div class="bhead"><b>Custom deck</b><span id="bCount" style="font-weight:800">0/30</span><span style="color:var(--dim);font-size:12px">max 2 of each card</span><div class="grow"></div>
+    <button class="btn" id="bbClear" style="padding:6px 12px">Clear</button><button class="btn pri" id="bbSave" style="padding:6px 12px">Save deck</button><button class="btn" id="bbCancel" style="padding:6px 12px">Cancel</button></div>
+  <div class="bhead" id="bFilters" style="padding-top:0"></div>
+  <div class="bgrid" id="bGrid"></div>
+</div></div>
+<div class="overlay" id="ovEmote"><div class="box"><h3 style="margin-top:0">Say something</h3><div class="emotes" id="emoteList"></div></div></div>
+<div id="bubble"></div>
 <div class="overlay" id="ovMenu"><div class="box">
   <h2 style="margin-top:0">Menu</h2>
   <div class="row"><button class="btn" id="mSound">Sound: on</button><button class="btn" id="mHelp">How to play</button><button class="btn red" id="mConcede">Concede</button><button class="btn" id="mLeave">Leave game</button><button class="btn" id="mClose">Close</button></div>
@@ -228,8 +254,10 @@ $("bShare").onclick = () => { if (navigator.share) navigator.share({ title: "Emb
 function seatsInfo() { const s = G.seats || {}; return [s.s0 || null, s.s1 || null]; }
 function renderRoom() {
   const grid = $("deckGrid");
-  grid.innerHTML = Object.keys(FAC).map((k) => `<button class="deck ${G.deckPick === k ? "on" : ""}" data-f="${k}"><b>${FAC[k].icon} ${FAC[k].name}</b><small>${FAC[k].blurb}</small></button>`).join("");
-  grid.querySelectorAll(".deck").forEach((b) => b.onclick = () => { G.deckPick = b.dataset.f; renderRoom(); });
+  const cust = EF.validCustom(store.get("ef-custom"));
+  grid.innerHTML = Object.keys(FAC).map((k) => `<button class="deck ${G.deckPick === k ? "on" : ""}" data-f="${k}"><b>${FAC[k].icon} ${FAC[k].name}</b><small>${FAC[k].blurb}</small></button>`).join("") +
+    (cust ? `<button class="deck ${G.deckPick === store.get("ef-custom") ? "on" : ""}" data-f="custom"><b>🃏 My custom deck</b><small>Your own 30 cards from the whole collection.</small></button>` : "");
+  grid.querySelectorAll(".deck").forEach((b) => b.onclick = () => { G.deckPick = b.dataset.f === "custom" ? store.get("ef-custom") : b.dataset.f; renderRoom(); });
   $("deckInfo").textContent = G.deckPick ? "Deck of 30: " + [...new Set(EF.deckList(G.deckPick))].map((i) => CARDS[i].name).join(", ") : "Tap a deck to see its cards.";
   const sI = seatsInfo();
   const mine = !G.bot && G.seat >= 0 ? sI[G.seat] : null;
@@ -252,6 +280,54 @@ $("bReady").onclick = () => {
   base.child("seats/s" + G.seat + "/deck").set(G.deckPick);
 };
 
+// ---------------------------------------------------------------- deck builder
+const B = { counts: {}, filter: "all" };
+function bTotal() { return Object.values(B.counts).reduce((a, b) => a + b, 0); }
+function openBuilder() {
+  B.counts = {};
+  const cu = EF.validCustom(store.get("ef-custom"));
+  if (cu) cu.forEach((id) => { B.counts[id] = (B.counts[id] || 0) + 1; });
+  else if (G.deckPick && !String(G.deckPick).startsWith("x:")) EF.deckList(G.deckPick).forEach((id) => { B.counts[id] = (B.counts[id] || 0) + 1; });
+  $("ovBuild").style.display = "flex"; renderBuilder();
+}
+function renderBuilder() {
+  const fs = [["all", "All"], ["ember", "🔥"], ["grove", "🌿"], ["tide", "🌊"], ["umbra", "🌑"], ["neutral", "Neutral"], ["deck", "In deck"]];
+  $("bFilters").innerHTML = fs.map((f) => `<button class="chip ${B.filter === f[0] ? "on" : ""}" data-bf="${f[0]}">${f[1]}</button>`).join("");
+  const n = bTotal();
+  $("bCount").textContent = n + "/30"; $("bCount").style.color = n === 30 ? "var(--green)" : "var(--gold)";
+  const ids = EF.collection().filter((id) => B.filter === "all" || (B.filter === "deck" ? B.counts[id] : CARDS[id].fac === B.filter));
+  $("bGrid").innerHTML = ids.map((id) => { const c = B.counts[id] || 0; return `<div class="bc ${c ? "has" : ""}">${cardHTML(id, 0, "").replace(/data-k="[^"]*"/, "")}<div class="ctl"><button data-bsub="${id}">−</button><span>${c}</span><button data-badd="${id}">+</button></div></div>`; }).join("");
+}
+$("bBuild").onclick = openBuilder;
+$("bbCancel").onclick = () => { $("ovBuild").style.display = "none"; };
+$("bbClear").onclick = () => { B.counts = {}; renderBuilder(); };
+$("bbSave").onclick = () => {
+  if (bTotal() !== 30) return toast("A deck needs exactly 30 cards (" + bTotal() + " now)");
+  const ids = []; Object.keys(B.counts).forEach((id) => { for (let i = 0; i < B.counts[id]; i++) ids.push(id); });
+  const str = "x:" + ids.join(".");
+  if (!EF.validCustom(str)) return toast("Deck not valid");
+  store.set("ef-custom", str); G.deckPick = str; $("ovBuild").style.display = "none"; renderRoom(); toast("Custom deck saved");
+};
+$("ovBuild").addEventListener("click", (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.bf) { B.filter = t.dataset.bf; renderBuilder(); }
+  else if (t.dataset.badd) { const id = t.dataset.badd; if ((B.counts[id] || 0) >= 2) toast("Max 2 copies"); else if (bTotal() >= 30) toast("Deck is full (30)"); else { B.counts[id] = (B.counts[id] || 0) + 1; renderBuilder(); } }
+  else if (t.dataset.bsub) { const id = t.dataset.bsub; if (B.counts[id]) { B.counts[id]--; if (!B.counts[id]) delete B.counts[id]; renderBuilder(); } }
+});
+
+// ---------------------------------------------------------------- emotes
+const EMOTES = ["Good game!", "Nice play!", "Oops…", "Hurry up!", "Ha! Got you", "Wow", "😂", "😡", "👏", "Rematch?"];
+$("emoteList").innerHTML = EMOTES.map((t, i) => `<button class="btn" data-em="${i}">${t}</button>`).join("");
+$("emoteList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-em]"); if (!b) return;
+  $("ovEmote").style.display = "none";
+  const text = EMOTES[+b.dataset.em];
+  showBubble("You: " + text);
+  if (!G.bot && base && G.seat >= 0) base.child("emote").set({ seat: G.seat, text, n: Date.now() + Math.random() });
+});
+$("ovEmote").addEventListener("click", (e) => { if (e.target === $("ovEmote")) $("ovEmote").style.display = "none"; });
+function showBubble(t) { const b = $("bubble"); b.textContent = t; b.classList.add("on"); clearTimeout(showBubble.t); showBubble.t = setTimeout(() => b.classList.remove("on"), 2600); }
+
 // ---------------------------------------------------------------- network
 function connect(room) {
   const cfg = window.EMBER_FIREBASE;
@@ -259,8 +335,12 @@ function connect(room) {
   let app; try { app = firebase.apps.length ? firebase.app() : firebase.initializeApp(cfg); } catch (e) { return false; }
   const db = firebase.database(app);
   base = db.ref("rooms/" + room + "/ccg");
-  claimSeat().then(() => { renderRoom(); maybeStart(); });
+  claimSeat().then(() => { renderRoom(); maybeStart(); if (G.seat >= 0) { const pr = base.child('presence/s' + G.seat); try { pr.onDisconnect().remove(); } catch (e) {} pr.set(true); } });
   base.child("seats").on("value", (snap) => { G.seats = snap.val() || {}; if (G.mode === "room") renderRoom(); maybeStart(); });
+  G.pres = {}; let firstEmote = true;
+  base.child("presence").on("value", (snap) => { G.pres = snap.val() || {}; if (G.mode === "game") render(); });
+  base.child("emote").on("value", (snap) => { const v = snap.val(); if (firstEmote) { firstEmote = false; return; } if (v && v.seat !== G.seat) { const nm = G.s ? G.s.p[v.seat].name : "Opponent"; showBubble(nm + ": " + v.text); sfx.play(); } });
+  try { db.ref(".info/connected").on("value", (s) => { if (s.val() && G.seat >= 0) { const pr = base.child("presence/s" + G.seat); pr.onDisconnect().remove(); pr.set(true); } }); } catch (e) {}
   base.child("state").on("value", (snap) => {
     const v = snap.val(); G.stateLoaded = true;
     if (!v) { if (G.s) { G.s = null; G.prev = null; G.sel = null; $("ovEnd").style.display = "none"; show("room"); G.deckPick = null; renderRoom(); } maybeStart(); return; }
@@ -322,6 +402,7 @@ function playHand(i) {
 function parseKey(k) { const p = k.split(":"); if (p[0] === "hero") return { side: +p[1], uid: null }; return { side: +p[1], uid: +p[2] }; }
 document.addEventListener("click", (e) => {
   if (G.mode !== "game" || !G.s) return;
+  if (e.target.closest("#emoteBtn")) { $("ovEmote").style.display = "flex"; return; }
   if (e.target.closest("#menuBtn")) { $("ovMenu").style.display = "flex"; return; }
   const el = e.target.closest("[data-k]");
   const k = el ? el.dataset.k : null;
@@ -388,7 +469,7 @@ function minionHTML(m, side, cls, me) {
 function heroHTML(side, s, tgt, me) {
   const P = s.p[side];
   const ms = Array.from({ length: P.max }, (_, i) => i < P.mana ? "◆" : "◇").join("");
-  const fac = FAC[P.fac] || { icon: "" };
+  const fac = FAC[P.fac] || { icon: "🃏" };
   const isTurn = s.turn === side && s.win < 0;
   return `<div class="hero ${tgt ? "tgt" : ""}" data-k="hero:${side}"><span>${fac.icon}</span><b>${esc(P.name)}</b><span class="hp">❤ ${P.hp}</span></div><div class="mana">${ms ? ms : ""} <small>${P.mana}/${P.max}</small></div><div class="grow"></div><small style="color:var(--dim)">📚 ${P.deck.length} · ✋ ${P.hand.length}</small>${isTurn ? '<span class="turnb" style="color:var(--gold)">● TURN</span>' : ""}`;
 }
@@ -400,8 +481,8 @@ function render() {
   if (sel && sel.t === "tgt") tgtSet = EF.validTargets(s, me, sel.kind);
   if (sel && sel.t === "atk") tgtSet = EF.attackTargets(s, me);
   const isT = (side, uid) => tgtSet.some((t) => t.side === side && t.uid === uid);
-  $("oppBar").innerHTML = heroHTML(opp, s, isT(opp, null), me) + '<button class="btn" id="menuBtn" style="padding:4px 10px">☰</button>';
-  $("myBar").innerHTML = heroHTML(me, s, isT(me, null), me);
+  $("oppBar").innerHTML = heroHTML(opp, s, isT(opp, null), me) + (G.bot ? "" : `<span title="${G.pres && G.pres["s" + opp] ? "Opponent is online" : "Opponent is away"}">${G.pres && G.pres["s" + opp] ? "🟢" : "⚪"}</span>`) + '<button class="btn" id="menuBtn" style="padding:4px 10px">☰</button>';
+  $("myBar").innerHTML = heroHTML(me, s, isT(me, null), me) + '<button class="btn" id="emoteBtn" style="padding:4px 10px">💬</button>';
   $("oppHand").innerHTML = '<div class="back"></div>'.repeat(s.p[opp].hand.length);
   $("oppBoard").innerHTML = s.p[opp].board.map((m) => minionHTML(m, opp, isT(opp, m.uid) ? "tgt" : "", me)).join("") || '<span style="color:var(--dim);font-size:12px">enemy board is empty</span>';
   $("myBoard").innerHTML = s.p[me].board.map((m) => {
@@ -428,6 +509,13 @@ function render() {
   ib.innerHTML = h || "Tap a card or creature for details.";
   const btn = $("endBtn");
   btn.disabled = !mine; btn.textContent = s.win >= 0 ? "Game over" : mine ? "End turn" : "Opponent's turn";
+  if (s.last && G.lastV !== s.v) {
+    G.lastV = s.v;
+    const L = s.last, fl = (k) => { const el = document.querySelector('[data-k="' + k + '"]'); if (el) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } };
+    if (L.t === "atk") { fl("c:" + L.side + ":" + L.uid); fl(L.tuid < 0 ? "hero:" + L.tside : "c:" + L.tside + ":" + L.tuid); }
+    else if (L.t === "play") { if (L.uid >= 0) fl("c:" + L.tside + ":" + L.uid); else if (L.tside >= 0) fl("hero:" + L.tside); }
+    if (L.t === "play" && L.side !== me) { G.insp = { id: L.id }; $("insp").innerHTML = `<b>Opponent played</b><br>${CARDS[L.id].art} <b>${esc(CARDS[L.id].name)}</b> · ${CARDS[L.id].cost}◆<br>${esc(EF.cardText(CARDS[L.id]))}`; }
+  }
   floats(s, me);
   if (s.win >= 0) {
     $("ovEnd").style.display = "flex";
